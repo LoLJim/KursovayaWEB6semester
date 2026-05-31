@@ -102,3 +102,13 @@ def login(login: LoginRequest, db: Session = Depends(get_db)):
 
     token = create_access_token({"sub": user.phone, "role": user.role.value, "user_id": user.id})
     return Token(access_token=token, token_type="bearer", role=user.role.value)
+
+@router.get("/check-login")
+def check_login(login: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.phone == login).first()
+    return {"exists": user is not None}
+
+@router.get("/check-email")
+def check_email(email: str, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == email).first()
+    return {"exists": user is not None}

@@ -20,6 +20,7 @@ class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
     phone = Column(String(20), unique=True, nullable=False, index=True)
+    email = Column(String(100), unique=True, nullable=True)
     hashed_password = Column(String(200), nullable=False)
     role = Column(SQLEnum(UserRole), default=UserRole.driver)
     consent_pd = Column(Boolean, default=False)
