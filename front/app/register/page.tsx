@@ -1,12 +1,12 @@
 'use client';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Container, Row, Col, Card, Form, Button, Alert, InputGroup } from 'react-bootstrap';
+import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
 
 const API_URL = 'http://localhost:8000/api';
 
-// Типы для формы
+// ========== ТИПЫ ==========
 interface FormData {
   secondname: string;
   name: string;
@@ -19,22 +19,145 @@ interface FormData {
   agree: boolean;
 }
 
-interface Errors {
-  secondname?: string;
-  name?: string;
-  login?: string;
-  email?: string;
-  password?: string;
-  repeatpassword?: string;
-  age?: string;
-  sex?: string;
-  agree?: string;
+type Errors = Partial<Record<keyof FormData, string>>;
+
+// ========== КОМПОНЕНТ ОБЫЧНОГО ПОЛЯ ==========
+interface FormFieldProps {
+  label: string;
+  name: keyof FormData;
+  type?: string;
+  placeholder?: string;
+  value: string;
+  error?: string;
+  isValid?: boolean;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  helpText?: ReactNode;
+  successMessage?: ReactNode;
+  required?: boolean;
 }
 
+function FormField({
+  label,
+  name,
+  type = 'text',
+  placeholder,
+  value,
+  error,
+  isValid,
+  onChange,
+  helpText,
+  successMessage,
+  required = true,
+}: FormFieldProps) {
+  // Показываем ошибку если есть ошибка И поле не пустое
+  const showError = !!error && value !== '';
+  const showValid = isValid === true && value !== '' && !error;
+
+  return (
+    <Form.Group className="mb-3">
+      <Form.Label className="fw-semibold">
+        {label} {required && <span className="text-danger">*</span>}
+      </Form.Label>
+      <Form.Control
+        type={type}
+        name={name}
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        isInvalid={showError}
+        isValid={showValid}
+        className="rounded-3 py-2"
+      />
+      {showError && (
+        <div className="text-danger small mt-1">
+          <i className="fas fa-exclamation-circle me-1"></i> {error}
+        </div>
+      )}
+      {showValid && successMessage && (
+        <Form.Text className="text-success d-block">
+          <i className="fas fa-check-circle me-1"></i> {successMessage}
+        </Form.Text>
+      )}
+      {!showError && !showValid && helpText && (
+        <Form.Text className="text-muted small d-block">
+          {helpText}
+        </Form.Text>
+      )}
+    </Form.Group>
+  );
+}
+
+// ========== КОМПОНЕНТ ПОЛЯ ПАРОЛЯ ==========
+interface PasswordFieldProps {
+  label: string;
+  name: keyof FormData;
+  placeholder: string;
+  value: string;
+  error?: string;
+  isValid?: boolean;
+  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  helpText?: ReactNode;
+  successMessage?: ReactNode;
+}
+
+function PasswordField({
+  label,
+  name,
+  placeholder,
+  value,
+  error,
+  isValid,
+  onChange,
+  helpText,
+  successMessage,
+}: PasswordFieldProps) {
+  const [show, setShow] = useState(false);
+  const showError = !!error && value !== '';
+  const showValid = isValid === true && value !== '' && !error;
+
+  return (
+    <Form.Group className="mb-3">
+      <Form.Label className="fw-semibold">{label}</Form.Label>
+      <div className="position-relative">
+        <Form.Control
+          type={show ? 'text' : 'password'}
+          name={name}
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+          isInvalid={showError}
+          isValid={showValid}
+          className="rounded-3 py-2 pe-5"
+        />
+        <i
+          className={`position-absolute top-50 end-0 translate-middle-y me-3 ${show ? 'fas fa-eye-slash' : 'fas fa-eye'}`}
+          style={{ cursor: 'pointer', zIndex: 10 }}
+          onClick={() => setShow(!show)}
+        ></i>
+      </div>
+      {showError && (
+        <div className="text-danger small mt-1">
+          <i className="fas fa-exclamation-circle me-1"></i> {error}
+        </div>
+      )}
+      {showValid && successMessage && (
+        <Form.Text className="text-success d-block">
+          <i className="fas fa-check-circle me-1"></i> {successMessage}
+        </Form.Text>
+      )}
+      {!showError && !showValid && helpText && (
+        <Form.Text className="text-muted small d-block">
+          {helpText}
+        </Form.Text>
+      )}
+    </Form.Group>
+  );
+}
+
+// ========== ОСНОВНОЙ КОМПОНЕНТ ==========
 export default function RegisterPage() {
   const router = useRouter();
 
-  // Состояния формы
   const [formData, setFormData] = useState<FormData>({
     secondname: '',
     name: '',
@@ -44,203 +167,172 @@ export default function RegisterPage() {
     repeatpassword: '',
     age: '',
     sex: '',
-    agree: false
+    agree: false,
   });
 
   const [errors, setErrors] = useState<Errors>({});
-  const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Состояния для проверки уникальности
+  // Состояния уникальности
   const [loginChecking, setLoginChecking] = useState(false);
   const [loginAvailable, setLoginAvailable] = useState<boolean | null>(null);
   const [emailChecking, setEmailChecking] = useState(false);
   const [emailAvailable, setEmailAvailable] = useState<boolean | null>(null);
 
-  // Таймеры для debounce
-  const loginTimeoutRef = useRef<NodeJS.Timeout>();
-  const emailTimeoutRef = useRef<NodeJS.Timeout>();
+  const loginTimeout = useRef<NodeJS.Timeout>();
+  const emailTimeout = useRef<NodeJS.Timeout>();
 
-  // Состояния для показа пароля
-  const [showPassword, setShowPassword] = useState(false);
-  const [showRepeatPassword, setShowRepeatPassword] = useState(false);
-
-  // Валидация полей
-  const validateField = useCallback((name: keyof FormData, value: any): string => {
-    switch (name) {
-      case 'secondname': {
-        const val = value.trim();
-        if (!val) return 'Фамилия не может быть пустой';
-        if (val.length < 2) return 'Фамилия должна содержать минимум 2 символа';
-        if (val.length > 15) return 'Фамилия должна содержать максимум 15 символов';
-        // Проверка на допустимые символы (буквы и дефис)
-        if (!/^[a-zA-Zа-яА-ЯёЁ-]+$/.test(val)) return 'Фамилия должна содержать только буквы и дефис';
-        return '';
-      }
-
-      case 'name': {
-        const val = value.trim();
-        if (!val) return 'Имя не может быть пустым';
-        if (val.length < 2) return 'Имя должно содержать минимум 2 символа';
-        if (val.length > 15) return 'Имя должно содержать максимум 15 символов';
-        if (!/^[a-zA-Zа-яА-ЯёЁ\s-]+$/.test(val)) return 'Имя может содержать только буквы, пробелы и дефис';
-        return '';
-      }
-
-      case 'login': {
-        const val = value.trim();
-        if (!val) return 'Логин не может быть пустым';
-        if (val.length < 6) return 'Логин должен содержать минимум 6 символов';
-        if (val.length > 20) return 'Логин должен содержать максимум 20 символов';
-        if (!/^[a-zA-Zа-яА-Я0-9_]+$/.test(val)) return 'Логин может содержать только буквы, цифры и знак подчеркивания';
-        return '';
-      }
-
-      case 'email': {
-        const val = value.trim();
-        if (!val) return 'Email не может быть пустым';
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) return 'Введите корректный email';
-        return '';
-      }
-
-      case 'password': {
-        const val = value;
-        if (!val) return 'Пароль не может быть пустым';
-        if (val.length < 8) return 'Пароль должен содержать минимум 8 символов';
-        if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&_=+-])/.test(val)) {
-          return 'Пароль должен содержать заглавные, строчные буквы, цифры и спецсимволы';
+  // Валидация одного поля
+  const validateField = useCallback(
+    (name: keyof FormData, value: any): string => {
+      switch (name) {
+        case 'secondname': {
+          const v = value.trim();
+          if (!v) return 'Фамилия не может быть пустой';
+          if (v.length < 2) return 'Минимум 2 символа';
+          if (v.length > 15) return 'Максимум 15 символов';
+          if (!/^[a-zA-Zа-яА-ЯёЁ-]+$/.test(v)) return 'Только буквы и дефис';
+          return '';
         }
-        return '';
+        case 'name': {
+          const v = value.trim();
+          if (!v) return 'Имя не может быть пустым';
+          if (v.length < 2) return 'Минимум 2 символа';
+          if (v.length > 15) return 'Максимум 15 символов';
+          if (!/^[a-zA-Zа-яА-ЯёЁ\s-]+$/.test(v)) return 'Только буквы, пробелы и дефис';
+          return '';
+        }
+        case 'login': {
+          const v = value.trim();
+          if (!v) return 'Логин не может быть пустым';
+          if (v.length < 6) return 'Минимум 6 символов';
+          if (v.length > 20) return 'Максимум 20 символов';
+          if (!/^[a-zA-Zа-яА-Я0-9_]+$/.test(v)) return 'Только буквы, цифры и _';
+          return '';
+        }
+        case 'email': {
+          const v = value.trim();
+          if (!v) return 'Email не может быть пустым';
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Некорректный email';
+          return '';
+        }
+        case 'password': {
+          const v = value;
+          if (!v) return 'Пароль не может быть пустым';
+          if (v.length < 8) return 'Минимум 8 символов';
+          if (!/(?=.*[a-z])/.test(v)) return 'Добавьте строчную букву (a-z)';
+          if (!/(?=.*[A-Z])/.test(v)) return 'Добавьте заглавную букву (A-Z)';
+          if (!/(?=.*\d)/.test(v)) return 'Добавьте цифру (0-9)';
+          if (!/(?=.*[@$!%*?&_=+-])/.test(v)) return 'Добавьте спецсимвол (@$!%*?&_-)';
+          return '';
+        }
+        case 'repeatpassword': {
+          if (!value) return 'Подтвердите пароль';
+          if (value !== formData.password) return 'Пароли не совпадают';
+          return '';
+        }
+        case 'age':
+          return value ? '' : 'Выберите возраст';
+        case 'sex':
+          return value ? '' : 'Выберите пол';
+        case 'agree':
+          return value ? '' : 'Необходимо принять соглашение';
+        default:
+          return '';
       }
+    },
+    [formData.password]
+  );
 
-      case 'repeatpassword': {
-        if (!value) return 'Подтвердите пароль';
-        if (value !== formData.password) return 'Пароли не совпадают';
-        return '';
-      }
-
-      case 'age': {
-        if (!value) return 'Выберите возраст';
-        return '';
-      }
-
-      case 'sex': {
-        if (!value) return 'Выберите пол';
-        return '';
-      }
-
-      case 'agree': {
-        if (!value) return 'Необходимо принять лицензионное соглашение';
-        return '';
-      }
-
-      default:
-        return '';
-    }
-  }, [formData.password]);
-
-  // Обработчик изменения полей
+  // Обновление поля и мгновенная валидация
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value, type } = e.target;
     const newValue = type === 'checkbox' ? (e.target as HTMLInputElement).checked : value;
-
-    setFormData(prev => ({ ...prev, [name]: newValue }));
-
-    // Валидация в реальном времени
+    setFormData((prev) => ({ ...prev, [name]: newValue }));
     const error = validateField(name as keyof FormData, newValue);
-    setErrors(prev => ({ ...prev, [name]: error }));
+    setErrors((prev) => ({ ...prev, [name]: error }));
   };
 
-  // Обработчик потери фокуса
-  const handleBlur = (e: React.FocusEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name } = e.target;
-    setTouched(prev => ({ ...prev, [name]: true }));
-
-    const error = validateField(name as keyof FormData, formData[name as keyof FormData]);
-    setErrors(prev => ({ ...prev, [name]: error }));
-  };
-
-  // Проверка уникальности логина
-  const checkLoginExists = useCallback(async (login: string) => {
+  // Уникальность логина
+  const checkLogin = useCallback(async (login: string) => {
     if (login.length < 6) return;
-
     setLoginChecking(true);
     try {
-      // В реальном API нужно добавить эндпоинт для проверки логина
       const res = await fetch(`${API_URL}/auth/check-login?login=${encodeURIComponent(login)}`);
       const data = await res.json();
-      const isAvailable = !data.exists;
-      setLoginAvailable(isAvailable);
-
-      if (!isAvailable) {
-        setErrors(prev => ({ ...prev, login: 'Этот логин уже занят' }));
-      } else if (errors.login && errors.login === 'Этот логин уже занят') {
-        const newError = validateField('login', login);
-        setErrors(prev => ({ ...prev, login: newError }));
+      const available = !data.exists;
+      setLoginAvailable(available);
+      if (!available) {
+        setErrors((prev) => ({ ...prev, login: 'Этот логин уже занят' }));
       }
-    } catch (error) {
-      console.error('Ошибка проверки логина:', error);
+    } catch (e) {
+      console.error(e);
     } finally {
       setLoginChecking(false);
     }
-  }, [errors.login, validateField]);
+  }, []);
 
-  // Проверка уникальности email
-  const checkEmailExists = useCallback(async (email: string) => {
+  // Уникальность email
+  const checkEmail = useCallback(async (email: string) => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) return;
-
     setEmailChecking(true);
     try {
       const res = await fetch(`${API_URL}/auth/check-email?email=${encodeURIComponent(email)}`);
       const data = await res.json();
-      const isAvailable = !data.exists;
-      setEmailAvailable(isAvailable);
-
-      if (!isAvailable) {
-        setErrors(prev => ({ ...prev, email: 'Этот email уже зарегистрирован' }));
-      } else if (errors.email && errors.email === 'Этот email уже зарегистрирован') {
-        const newError = validateField('email', email);
-        setErrors(prev => ({ ...prev, email: newError }));
+      const available = !data.exists;
+      setEmailAvailable(available);
+      if (!available) {
+        setErrors((prev) => ({ ...prev, email: 'Этот email уже зарегистрирован' }));
       }
-    } catch (error) {
-      console.error('Ошибка проверки email:', error);
+    } catch (e) {
+      console.error(e);
     } finally {
       setEmailChecking(false);
     }
-  }, [errors.email, validateField]);
+  }, []);
 
   // Debounce для логина
   useEffect(() => {
-    if (loginTimeoutRef.current) clearTimeout(loginTimeoutRef.current);
-
+    if (loginTimeout.current) clearTimeout(loginTimeout.current);
     if (formData.login.length >= 6 && !errors.login) {
-      loginTimeoutRef.current = setTimeout(() => {
-        checkLoginExists(formData.login);
-      }, 500);
+      loginTimeout.current = setTimeout(() => checkLogin(formData.login), 500);
     }
-
-    return () => {
-      if (loginTimeoutRef.current) clearTimeout(loginTimeoutRef.current);
-    };
-  }, [formData.login, errors.login, checkLoginExists]);
+  }, [formData.login, errors.login, checkLogin]);
 
   // Debounce для email
   useEffect(() => {
-    if (emailTimeoutRef.current) clearTimeout(emailTimeoutRef.current);
-
+    if (emailTimeout.current) clearTimeout(emailTimeout.current);
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (emailRegex.test(formData.email) && !errors.email) {
-      emailTimeoutRef.current = setTimeout(() => {
-        checkEmailExists(formData.email);
-      }, 500);
+      emailTimeout.current = setTimeout(() => checkEmail(formData.email), 500);
     }
+  }, [formData.email, errors.email, checkEmail]);
 
-    return () => {
-      if (emailTimeoutRef.current) clearTimeout(emailTimeoutRef.current);
+  // Получить статус поля (ошибка или валидно)
+  const getFieldStatus = (name: keyof FormData) => {
+    const error = errors[name];
+    const value = formData[name];
+    const hasValue = value !== '' && value !== false;
+
+    if (name === 'login') {
+      return {
+        error: error,
+        isValid: !error && hasValue && loginAvailable === true,
+      };
+    }
+    if (name === 'email') {
+      return {
+        error: error,
+        isValid: !error && hasValue && emailAvailable === true,
+      };
+    }
+    return {
+      error: error,
+      isValid: !error && hasValue,
     };
-  }, [formData.email, errors.email, checkEmailExists]);
+  };
 
   // Отправка формы
   const handleSubmit = async (e: React.FormEvent) => {
@@ -248,32 +340,26 @@ export default function RegisterPage() {
     setLoading(true);
     setServerError('');
 
-    // Валидация всех полей
+    // Валидируем все поля
     const newErrors: Errors = {};
-    let isValid = true;
-
-    (Object.keys(formData) as Array<keyof FormData>).forEach(key => {
-      const error = validateField(key, formData[key]);
-      if (error) {
-        newErrors[key] = error;
-        isValid = false;
-      }
+    (Object.keys(formData) as Array<keyof FormData>).forEach((key) => {
+      const err = validateField(key, formData[key]);
+      if (err) newErrors[key] = err;
     });
-
     setErrors(newErrors);
-    setTouched({
-      secondname: true,
-      name: true,
-      login: true,
-      email: true,
-      password: true,
-      repeatpassword: true,
-      age: true,
-      sex: true,
-      agree: true
-    });
 
-    if (!isValid) {
+    // Если есть ошибки - показываем их и не отправляем
+    if (Object.keys(newErrors).length > 0) {
+      setLoading(false);
+      // Скроллим к первой ошибке
+      const firstErrorField = Object.keys(newErrors)[0];
+      const element = document.querySelector(`[name="${firstErrorField}"]`);
+      if (element) element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    if (loginAvailable === false || emailAvailable === false) {
+      setServerError('Логин или email уже заняты');
       setLoading(false);
       return;
     }
@@ -284,20 +370,17 @@ export default function RegisterPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           phone: formData.login,
+          email: formData.email,
           password: formData.password,
           role: 'driver',
-          consent_pd: formData.agree
-        })
+          consent_pd: formData.agree,
+        }),
       });
-
       const data = await res.json();
-
       if (!res.ok) throw new Error(data.detail || 'Ошибка регистрации');
-
       localStorage.setItem('token', data.access_token);
       localStorage.setItem('role', data.role);
       router.push('/driver');
-
     } catch (err: any) {
       setServerError(err.message);
     } finally {
@@ -312,7 +395,6 @@ export default function RegisterPage() {
           <Col lg={10} xl={8}>
             <Card className="shadow-lg border-0 rounded-4">
               <Card.Body className="p-4 p-md-5">
-                {/* Header */}
                 <div className="d-flex justify-content-between align-items-center mb-4">
                   <div style={{ width: '100px' }}></div>
                   <h2 className="text-center m-0">
@@ -332,276 +414,176 @@ export default function RegisterPage() {
 
                 <Form onSubmit={handleSubmit} noValidate>
                   <Row>
-                    {/* Фамилия */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-user me-2 text-muted"></i>Фамилия
-                      </Form.Label>
-                      <Form.Control
-                        type="text"
+                    <Col md={6}>
+                      <FormField
+                        label="Фамилия"
                         name="secondname"
                         placeholder="Введите фамилию"
                         value={formData.secondname}
+                        error={getFieldStatus('secondname').error}
+                        isValid={getFieldStatus('secondname').isValid}
                         onChange={handleChange}
-                        onBlur={handleBlur}
-                        isInvalid={touched.secondname && !!errors.secondname}
-                        isValid={touched.secondname && !errors.secondname && formData.secondname !== ''}
-                        className="rounded-3 py-2"
+                        helpText="Только буквы и дефис, 2–15 символов"
+                        successMessage="✓"
                       />
-                      <Form.Control.Feedback type="invalid">
-                        {errors.secondname}
-                      </Form.Control.Feedback>
-                      <Form.Text className="text-muted small">
-                        <i className="fas fa-info-circle me-1"></i>Только буквы и дефис, от 2 до 15 символов
-                      </Form.Text>
                     </Col>
-
-                    {/* Имя */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-user me-2 text-muted"></i>Имя
-                      </Form.Label>
-                      <Form.Control
-                        type="text"
+                    <Col md={6}>
+                      <FormField
+                        label="Имя"
                         name="name"
                         placeholder="Введите имя"
                         value={formData.name}
+                        error={getFieldStatus('name').error}
+                        isValid={getFieldStatus('name').isValid}
                         onChange={handleChange}
-                        onBlur={handleBlur}
-                        isInvalid={touched.name && !!errors.name}
-                        isValid={touched.name && !errors.name && formData.name !== ''}
-                        className="rounded-3 py-2"
+                        helpText="Только буквы, 2–15 символов"
+                        successMessage="✓"
                       />
-                      <Form.Control.Feedback type="invalid">
-                        {errors.name}
-                      </Form.Control.Feedback>
-                      <Form.Text className="text-muted small">
-                        <i className="fas fa-info-circle me-1"></i>Только буквы, от 2 до 15 символов
-                      </Form.Text>
-                    </Col>
-
-                    {/* Логин */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-key me-2 text-muted"></i>Логин
-                      </Form.Label>
-                      <InputGroup>
-                        <Form.Control
-                          type="text"
-                          name="login"
-                          placeholder="Введите логин"
-                          value={formData.login}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          isInvalid={touched.login && !!errors.login}
-                          isValid={touched.login && !errors.login && formData.login !== '' && loginAvailable === true}
-                          className="rounded-3 py-2"
-                        />
-                        {loginChecking && (
-                          <InputGroup.Text className="bg-transparent">
-                            <div className="spinner-border spinner-border-sm text-muted" role="status">
-                              <span className="visually-hidden">Проверка...</span>
-                            </div>
-                          </InputGroup.Text>
-                        )}
-                      </InputGroup>
-                      <Form.Control.Feedback type="invalid">
-                        {errors.login}
-                      </Form.Control.Feedback>
-                      {touched.login && !errors.login && loginAvailable === true && formData.login !== '' && (
-                        <Form.Text className="text-success">
-                          <i className="fas fa-check-circle me-1"></i>Логин свободен
-                        </Form.Text>
-                      )}
-                      <Form.Text className="text-muted small">
-                        <i className="fas fa-info-circle me-1"></i>Не менее 6 символов (буквы, цифры, _)
-                      </Form.Text>
-                    </Col>
-
-                    {/* Email */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-envelope me-2 text-muted"></i>Email
-                      </Form.Label>
-                      <InputGroup>
-                        <Form.Control
-                          type="email"
-                          name="email"
-                          placeholder="example@mail.com"
-                          value={formData.email}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          isInvalid={touched.email && !!errors.email}
-                          isValid={touched.email && !errors.email && formData.email !== '' && emailAvailable === true}
-                          className="rounded-3 py-2"
-                        />
-                        {emailChecking && (
-                          <InputGroup.Text className="bg-transparent">
-                            <div className="spinner-border spinner-border-sm text-muted" role="status">
-                              <span className="visually-hidden">Проверка...</span>
-                            </div>
-                          </InputGroup.Text>
-                        )}
-                      </InputGroup>
-                      <Form.Control.Feedback type="invalid">
-                        {errors.email}
-                      </Form.Control.Feedback>
-                      {touched.email && !errors.email && emailAvailable === true && formData.email !== '' && (
-                        <Form.Text className="text-success">
-                          <i className="fas fa-check-circle me-1"></i>Email свободен
-                        </Form.Text>
-                      )}
-                    </Col>
-
-                    {/* Пароль */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-lock me-2 text-muted"></i>Пароль
-                      </Form.Label>
-                      <InputGroup>
-                        <Form.Control
-                          type={showPassword ? 'text' : 'password'}
-                          name="password"
-                          placeholder="Введите пароль"
-                          value={formData.password}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          isInvalid={touched.password && !!errors.password}
-                          isValid={touched.password && !errors.password && formData.password !== ''}
-                          className="rounded-3 py-2"
-                        />
-                        <Button
-                          variant="outline-secondary"
-                          onClick={() => setShowPassword(!showPassword)}
-                          className="border-start-0 rounded-end-3"
-                        >
-                          <i className={showPassword ? 'fas fa-eye-slash' : 'fas fa-eye'}></i>
-                        </Button>
-                      </InputGroup>
-                      <Form.Control.Feedback type="invalid">
-                        {errors.password}
-                      </Form.Control.Feedback>
-                      <Form.Text className="text-muted small">
-                        <i className="fas fa-shield-alt me-1"></i>
-                        Не менее 8 символов: заглавные, строчные буквы, цифры, спецсимволы
-                      </Form.Text>
-                    </Col>
-
-                    {/* Подтверждение пароля */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-check-circle me-2 text-muted"></i>Подтвердите пароль
-                      </Form.Label>
-                      <InputGroup>
-                        <Form.Control
-                          type={showRepeatPassword ? 'text' : 'password'}
-                          name="repeatpassword"
-                          placeholder="Подтвердите пароль"
-                          value={formData.repeatpassword}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          isInvalid={touched.repeatpassword && !!errors.repeatpassword}
-                          isValid={touched.repeatpassword && !errors.repeatpassword && formData.repeatpassword !== ''}
-                          className="rounded-3 py-2"
-                        />
-                        <Button
-                          variant="outline-secondary"
-                          onClick={() => setShowRepeatPassword(!showRepeatPassword)}
-                          className="border-start-0 rounded-end-3"
-                        >
-                          <i className={showRepeatPassword ? 'fas fa-eye-slash' : 'fas fa-eye'}></i>
-                        </Button>
-                      </InputGroup>
-                      <Form.Control.Feedback type="invalid">
-                        {errors.repeatpassword}
-                      </Form.Control.Feedback>
-                    </Col>
-
-                    {/* Возраст */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold">
-                        <i className="fas fa-calendar-alt me-2 text-muted"></i>Возраст
-                      </Form.Label>
-                      <Form.Select
-                        name="age"
-                        value={formData.age}
-                        onChange={handleChange}
-                        onBlur={handleBlur}
-                        isInvalid={touched.age && !!errors.age}
-                        isValid={touched.age && !errors.age && formData.age !== ''}
-                        className="rounded-3 py-2"
-                      >
-                        <option value="">Выберите возраст</option>
-                        <option value="Da">Мне есть 18 лет</option>
-                        <option value="Net">Мне меньше 18 лет</option>
-                      </Form.Select>
-                      <Form.Control.Feedback type="invalid">
-                        {errors.age}
-                      </Form.Control.Feedback>
-                    </Col>
-
-                    {/* Пол */}
-                    <Col md={6} className="mb-3">
-                      <Form.Label className="fw-semibold d-block">
-                        <i className="fas fa-venus-mars me-2 text-muted"></i>Пол
-                      </Form.Label>
-                      <div className="d-flex gap-4">
-                        <Form.Check
-                          type="radio"
-                          id="sexMale"
-                          name="sex"
-                          value="Male"
-                          label={<><i className="fas fa-mars me-1"></i>Мужской</>}
-                          checked={formData.sex === 'Male'}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          isInvalid={touched.sex && !!errors.sex}
-                          className="me-3"
-                        />
-                        <Form.Check
-                          type="radio"
-                          id="sexFemale"
-                          name="sex"
-                          value="Female"
-                          label={<><i className="fas fa-venus me-1"></i>Женский</>}
-                          checked={formData.sex === 'Female'}
-                          onChange={handleChange}
-                          onBlur={handleBlur}
-                          isInvalid={touched.sex && !!errors.sex}
-                        />
-                      </div>
-                      {touched.sex && errors.sex && (
-                        <div className="text-danger small mt-1">
-                          <i className="fas fa-exclamation-circle me-1"></i>{errors.sex}
-                        </div>
-                      )}
                     </Col>
                   </Row>
 
-                  {/* Соглашение */}
-                  <div className="d-flex justify-content-center mb-4 mt-3">
+                  <Row>
+                    <Col md={6}>
+                      <FormField
+                        label="Логин"
+                        name="login"
+                        placeholder="Введите логин"
+                        value={formData.login}
+                        error={getFieldStatus('login').error}
+                        isValid={getFieldStatus('login').isValid}
+                        onChange={handleChange}
+                        helpText="Не менее 6 символов (буквы, цифры, _)"
+                        successMessage={loginChecking ? <i className="fas fa-spinner fa-spin me-1"></i> : '✓ Логин свободен'}
+                      />
+                    </Col>
+                    <Col md={6}>
+                      <FormField
+                        label="Email"
+                        name="email"
+                        type="email"
+                        placeholder="example@mail.com"
+                        value={formData.email}
+                        error={getFieldStatus('email').error}
+                        isValid={getFieldStatus('email').isValid}
+                        onChange={handleChange}
+                        helpText="Введите корректный email"
+                        successMessage={emailChecking ? <i className="fas fa-spinner fa-spin me-1"></i> : '✓ Email свободен'}
+                      />
+                    </Col>
+                  </Row>
+
+                  <Row>
+                    <Col md={6}>
+                      <PasswordField
+                        label="Пароль"
+                        name="password"
+                        placeholder="Введите пароль"
+                        value={formData.password}
+                        error={getFieldStatus('password').error}
+                        isValid={getFieldStatus('password').isValid}
+                        onChange={handleChange}
+                        helpText="Не менее 8 символов: заглавные, строчные, цифры, спецсимволы"
+                        successMessage="✓ Пароль надёжный"
+                      />
+                    </Col>
+                    <Col md={6}>
+                      <PasswordField
+                        label="Подтверждение пароля"
+                        name="repeatpassword"
+                        placeholder="Повторите пароль"
+                        value={formData.repeatpassword}
+                        error={getFieldStatus('repeatpassword').error}
+                        isValid={getFieldStatus('repeatpassword').isValid}
+                        onChange={handleChange}
+                        successMessage="✓ Пароли совпадают"
+                      />
+                    </Col>
+                  </Row>
+
+                  <Row>
+                    <Col md={6}>
+                      <Form.Group className="mb-3">
+                        <Form.Label className="fw-semibold">Возраст</Form.Label>
+                        <Form.Select
+                          name="age"
+                          value={formData.age}
+                          onChange={handleChange}
+                          className="rounded-3 py-2"
+                          style={{
+                            borderColor: getFieldStatus('age').error && formData.age !== '' ? '#dc3545' :
+                                       getFieldStatus('age').isValid ? '#198754' : '#ced4da'
+                          }}
+                        >
+                          <option value="">Выберите возраст</option>
+                          <option value="Da">Мне есть 18 лет</option>
+                          <option value="Net">Мне меньше 18 лет</option>
+                        </Form.Select>
+                        {getFieldStatus('age').error && formData.age !== '' && (
+                          <div className="text-danger small mt-1">
+                            <i className="fas fa-exclamation-circle me-1"></i> {getFieldStatus('age').error}
+                          </div>
+                        )}
+                        {getFieldStatus('age').isValid && (
+                          <Form.Text className="text-success d-block">
+                            <i className="fas fa-check-circle me-1"></i> ✓
+                          </Form.Text>
+                        )}
+                      </Form.Group>
+                    </Col>
+                    <Col md={6}>
+                      <Form.Group className="mb-3">
+                        <Form.Label className="fw-semibold d-block">Пол</Form.Label>
+                        <div className="d-flex gap-4">
+                          <Form.Check
+                            type="radio"
+                            id="sexMale"
+                            name="sex"
+                            value="Male"
+                            label={<><i className="fas fa-mars me-1"></i> Мужской</>}
+                            checked={formData.sex === 'Male'}
+                            onChange={handleChange}
+                          />
+                          <Form.Check
+                            type="radio"
+                            id="sexFemale"
+                            name="sex"
+                            value="Female"
+                            label={<><i className="fas fa-venus me-1"></i> Женский</>}
+                            checked={formData.sex === 'Female'}
+                            onChange={handleChange}
+                          />
+                        </div>
+                        {getFieldStatus('sex').error && formData.sex !== '' && (
+                          <div className="text-danger small mt-1">
+                            <i className="fas fa-exclamation-circle me-1"></i> {getFieldStatus('sex').error}
+                          </div>
+                        )}
+                        {getFieldStatus('sex').isValid && (
+                          <div className="text-success small mt-1">
+                            <i className="fas fa-check-circle me-1"></i> ✓
+                          </div>
+                        )}
+                      </Form.Group>
+                    </Col>
+                  </Row>
+
+                  <div className="d-flex justify-content-center mb-4 mt-2">
                     <Form.Check
                       type="checkbox"
                       id="agree"
                       name="agree"
-                      label={
-                        <span>
-                          Я принимаю <a href="#" className="text-decoration-none">Лицензионное соглашение</a>
-                        </span>
-                      }
+                      label="Я принимаю Лицензионное соглашение"
                       checked={formData.agree}
                       onChange={handleChange}
-                      onBlur={handleBlur}
-                      isInvalid={touched.agree && !!errors.agree}
+                      isInvalid={!!getFieldStatus('agree').error && !formData.agree}
                     />
                   </div>
-                  {touched.agree && errors.agree && (
+                  {getFieldStatus('agree').error && !formData.agree && (
                     <div className="text-danger text-center small mb-3">
-                      <i className="fas fa-exclamation-circle me-1"></i>{errors.agree}
+                      <i className="fas fa-exclamation-circle me-1"></i> {getFieldStatus('agree').error}
                     </div>
                   )}
 
-                  {/* Кнопка регистрации */}
                   <div className="d-flex justify-content-center">
                     <Button
                       type="submit"
@@ -613,7 +595,7 @@ export default function RegisterPage() {
                     >
                       {loading ? (
                         <>
-                          <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                          <span className="spinner-border spinner-border-sm me-2"></span>
                           Регистрация...
                         </>
                       ) : (
