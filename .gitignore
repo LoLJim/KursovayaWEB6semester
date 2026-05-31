@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+*.db
+*.sqlite3
+
+# Node
+node_modules/
+.next/
+package-lock.json
+yarn.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Docker
+postgres_data/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+Thumbs.db
+hiberfil.sys
+pagefile.sys
+DumpStack.log.tmp
