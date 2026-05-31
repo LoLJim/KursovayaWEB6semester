@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = '/api';
 
 // ========== ТИПЫ ==========
 interface FormData {
@@ -378,7 +378,6 @@ export default function RegisterPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Ошибка регистрации');
-      localStorage.setItem('token', data.access_token);
       localStorage.setItem('role', data.role);
       router.push('/driver');
     } catch (err: any) {

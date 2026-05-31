@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = '/api';
 
 export default function LoginPage() {
   const [phone, setPhone] = useState('');
@@ -22,6 +22,7 @@ export default function LoginPage() {
       const res = await fetch(`${API_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ phone, password })
       });
 
@@ -29,7 +30,6 @@ export default function LoginPage() {
 
       if (!res.ok) throw new Error(data.detail || 'Ошибка входа');
 
-      localStorage.setItem('token', data.access_token);
       localStorage.setItem('role', data.role);
       router.push(`/${data.role}`);
     } catch (err: any) {

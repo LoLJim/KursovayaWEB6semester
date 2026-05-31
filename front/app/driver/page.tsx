@@ -1,181 +1,138 @@
 'use client';
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
-import Navbar from '../components/Navbar';
 
 const ParkingMap = dynamic(() => import('../components/Map'), {
   ssr: false,
   loading: () => (
-    <div className="d-flex justify-content-center align-items-center" style={{ height: '500px' }}>
-      <div className="spinner-border text-success" role="status">
-        <span className="visually-hidden">Загрузка...</span>
-      </div>
+    <div style={{ height: '500px', background: '#f0f0f0', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      Загрузка карты...
     </div>
   ),
 });
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = '/api';
 
 export default function DriverPage() {
   const [selectedSpot, setSelectedSpot] = useState<any>(null);
   const [carNumber, setCarNumber] = useState('');
-  const [message, setMessage] = useState<{ text: string; type: string } | null>(null);
+  const [message, setMessage] = useState('');
   const [bookingId, setBookingId] = useState<number | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-
-  useEffect(() => {
-    setToken(localStorage.getItem('token'));
-  }, []);
-
-  const showMessage = (text: string, type: 'success' | 'danger' | 'info') => {
-    setMessage({ text, type });
-    setTimeout(() => setMessage(null), 5000);
-  };
 
   const handleBook = async () => {
-    if (!selectedSpot || !carNumber || !token) {
-      showMessage('Заполните все поля', 'danger');
+    if (!selectedSpot || !carNumber) {
+      setMessage('❌ Заполните все поля');
       return;
     }
     try {
       const res = await fetch(`${API_URL}/bookings/`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ spot_id: selectedSpot.id, vehicle_number: carNumber })
       });
-
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
-
       setBookingId(data.id);
-      showMessage(`✅ Место ${selectedSpot.id} успешно забронировано!`, 'success');
+      setMessage(`✅ Место ${selectedSpot.id} успешно забронировано!`);
       setSelectedSpot(null);
       setCarNumber('');
     } catch (err: any) {
-      showMessage(`❌ ${err.message}`, 'danger');
+      setMessage(`❌ ${err.message}`);
     }
   };
 
   const handleEnter = async () => {
-    if (!bookingId || !token) return;
+    if (!bookingId) return;
     try {
       const res = await fetch(`${API_URL}/bookings/${bookingId}/enter`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` }
+        credentials: 'include',
       });
       if (!res.ok) throw new Error('Ошибка въезда');
-      showMessage('🚗 Въезд разрешён!', 'success');
+      setMessage('🚗 Въезд разрешён!');
     } catch (err: any) {
-      showMessage(`❌ ${err.message}`, 'danger');
+      setMessage(`❌ ${err.message}`);
     }
   };
 
   const handleExit = async () => {
-    if (!bookingId || !token) return;
+    if (!bookingId) return;
     try {
       const res = await fetch(`${API_URL}/bookings/${bookingId}/exit`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` }
+        credentials: 'include',
       });
       if (!res.ok) throw new Error('Ошибка выезда');
-      showMessage('👋 Выезд завершён. Спасибо!', 'success');
+      setMessage('👋 Выезд завершён. Спасибо!');
       setBookingId(null);
     } catch (err: any) {
-      showMessage(`❌ ${err.message}`, 'danger');
+      setMessage(`❌ ${err.message}`);
     }
   };
 
+  const logout = () => {
+
+    localStorage.removeItem('role');
+    window.location.href = '/login';
+  };
+
   return (
-    <>
-      <Navbar />
-      <Container className="py-4">
-        <Row className="mb-4">
-          <Col>
-            <div className="bg-success bg-opacity-10 rounded-4 p-4">
-              <h1 className="display-6 fw-bold text-success">Водитель</h1>
-              <p className="text-muted mb-0">Выберите свободное место на карте и забронируйте его</p>
-            </div>
-          </Col>
-        </Row>
+    <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <h1 style={{ color: '#333' }}>🚗 Водитель</h1>
+        <button onClick={logout} style={{ padding: '8px 16px', background: '#dc3545', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+          Выйти
+        </button>
+      </div>
 
-        <Row className="mb-4">
-          <Col>
-            <ParkingMap onSpotSelect={setSelectedSpot} />
-          </Col>
-        </Row>
+      <div style={{ marginBottom: '20px', padding: '16px', background: '#e8f5e9', borderRadius: '12px' }}>
+        <p style={{ margin: 0, color: '#2e7d32' }}>Выберите свободное место на карте (зелёные прямоугольники) и забронируйте его</p>
+      </div>
 
-        {message && (
-          <Row className="mb-4">
-            <Col>
-              <Alert variant={message.type} className="mb-0">
-                {message.text}
-              </Alert>
-            </Col>
-          </Row>
-        )}
+      <ParkingMap onSpotSelect={setSelectedSpot} />
 
-        {selectedSpot && (
-          <Row className="mb-4">
-            <Col md={8} className="mx-auto">
-              <Card className="shadow-sm border-0 rounded-4">
-                <Card.Body className="p-4">
-                  <h3 className="mb-3">📍 Место #{selectedSpot.id}</h3>
-                  <Row className="mb-3">
-                    <Col md={6}>
-                      <div className="bg-light rounded-3 p-3 text-center">
-                        <div className="text-muted small">💰 Цена</div>
-                        <div className="h3 text-success fw-bold mb-0">{selectedSpot.price_per_hour} ₽/час</div>
-                      </div>
-                    </Col>
-                    <Col md={6}>
-                      <div className="bg-light rounded-3 p-3 text-center">
-                        <div className="text-muted small">📏 Размер</div>
-                        <div className="h3 fw-bold mb-0">{selectedSpot.width}×{selectedSpot.height} м</div>
-                      </div>
-                    </Col>
-                  </Row>
-                  <div className="d-flex gap-3">
-                    <Form.Control
-                      type="text"
-                      placeholder="Номер автомобиля (А123ВС77)"
-                      value={carNumber}
-                      onChange={e => setCarNumber(e.target.value)}
-                      size="lg"
-                    />
-                    <Button variant="success" size="lg" onClick={handleBook}>
-                      Забронировать
-                    </Button>
-                  </div>
-                </Card.Body>
-              </Card>
-            </Col>
-          </Row>
-        )}
+      {message && (
+        <div style={{ marginTop: '20px', padding: '12px', background: message.includes('✅') ? '#d4edda' : '#f8d7da', borderRadius: '8px', color: message.includes('✅') ? '#155724' : '#721c24' }}>
+          {message}
+        </div>
+      )}
 
-        {bookingId && (
-          <Row>
-            <Col md={8} className="mx-auto">
-              <Card className="bg-warning bg-opacity-10 border-warning rounded-4">
-                <Card.Body className="p-4 text-center">
-                  <h5 className="mb-3">🎫 Активное бронирование #{bookingId}</h5>
-                  <div className="d-flex gap-3 justify-content-center">
-                    <Button variant="primary" size="lg" onClick={handleEnter}>
-                      🚪 Въехать
-                    </Button>
-                    <Button variant="secondary" size="lg" onClick={handleExit}>
-                      🏁 Выехать
-                    </Button>
-                  </div>
-                </Card.Body>
-              </Card>
-            </Col>
-          </Row>
-        )}
-      </Container>
-    </>
+      {selectedSpot && (
+        <div style={{ marginTop: '20px', padding: '20px', background: 'white', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
+          <h2 style={{ marginTop: 0 }}>📍 Место #{selectedSpot.id}</h2>
+          <div style={{ display: 'flex', gap: '20px', marginBottom: '20px' }}>
+            <div><strong>💰 Цена:</strong> {selectedSpot.price_per_hour} ₽/час</div>
+            <div><strong>📏 Размер:</strong> {selectedSpot.width}×{selectedSpot.height} м</div>
+          </div>
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <input
+              type="text"
+              placeholder="Номер автомобиля (А123ВС77)"
+              value={carNumber}
+              onChange={e => setCarNumber(e.target.value)}
+              style={{ flex: 1, padding: '10px', border: '1px solid #ccc', borderRadius: '8px' }}
+            />
+            <button onClick={handleBook} style={{ padding: '10px 24px', background: '#28a745', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+              Забронировать
+            </button>
+          </div>
+        </div>
+      )}
+
+      {bookingId && (
+        <div style={{ marginTop: '20px', padding: '20px', background: '#fff3cd', borderRadius: '12px', border: '1px solid #ffc107' }}>
+          <h3 style={{ marginTop: 0 }}>🎫 Активное бронирование #{bookingId}</h3>
+          <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+            <button onClick={handleEnter} style={{ padding: '10px 24px', background: '#007bff', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+              🚪 Въехать
+            </button>
+            <button onClick={handleExit} style={{ padding: '10px 24px', background: '#6c757d', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+              🏁 Выехать
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

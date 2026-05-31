@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Container, Row, Col, Card, Table, Badge } from 'react-bootstrap';
 import Navbar from '../components/Navbar';
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = '/api';
 
 export default function OwnerPage() {
   const [revenueData, setRevenueData] = useState([]);
