@@ -6,10 +6,10 @@ export default function Home() {
   const router = useRouter();
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
+
     const role = localStorage.getItem('role');
 
-    if (token && role) {
+    if (role) {
       router.push(`/${role}`);
     } else {
       router.push('/login');

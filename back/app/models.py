@@ -25,6 +25,8 @@ class User(Base):
     role = Column(SQLEnum(UserRole), default=UserRole.driver)
     consent_pd = Column(Boolean, default=False)
     created_at = Column(DateTime, server_default=func.now())
+    first_name = Column(String(50), nullable=True)
+    last_name = Column(String(50), nullable=True)
 
 class ParkingSpot(Base):
     __tablename__ = "parking_spots"

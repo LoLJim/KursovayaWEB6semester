@@ -1,17 +1,54 @@
 'use client';
-import { useState } from 'react';
+import { useState, useEffect  } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
 
 const API_URL = '/api';
 
+
 export default function LoginPage() {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+    const [checkingAuth, setCheckingAuth] = useState(true); // ← Проверяем авторизацию
   const router = useRouter();
+
+
+// Проверка, авторизован ли пользователь уже
+  useEffect(() => {
+    const checkAuth = async () => {
+      try {
+        const res = await fetch(`${API_URL}/auth/me`, {
+          credentials: 'include', // Отправляем cookie
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          // Пользователь уже авторизован — редиректим на его страницу
+          localStorage.setItem('role', data.role);
+
+          switch (data.role) {
+            case 'driver': router.push('/driver'); break;
+            case 'guard': router.push('/guard'); break;
+            case 'admin': router.push('/admin'); break;
+            case 'owner': router.push('/owner'); break;
+            case 'city': router.push('/city'); break;
+            default: router.push('/driver');
+          }
+        }
+      } catch (error) {
+        console.error('Ошибка проверки авторизации:', error);
+      } finally {
+        setCheckingAuth(false);
+      }
+    };
+
+    checkAuth();
+  }, [router]);
+
+
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +76,21 @@ export default function LoginPage() {
     }
   };
 
+
+
+  if (checkingAuth) {
+    return (
+      <div className="d-flex justify-content-center align-items-center min-vh-100">
+        <div className="spinner-border text-light" role="status">
+          <span className="visually-hidden">Загрузка...</span>
+        </div>
+      </div>
+    );
+  }
+
+
+
+
   return (
     <Container fluid className="min-vh-100 d-flex align-items-center justify-content-center py-5">
       <Row className="w-100 justify-content-center">
@@ -55,10 +107,10 @@ export default function LoginPage() {
 
               <Form onSubmit={handleSubmit}>
                 <Form.Group className="mb-3">
-                  <Form.Label>📞 Номер телефона</Form.Label>
+                  <Form.Label>Логин</Form.Label>
                   <Form.Control
                     type="text"
-                    placeholder="+79123456789"
+                    placeholder=""
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     required
@@ -70,7 +122,7 @@ export default function LoginPage() {
                   <Form.Label>🔒 Пароль</Form.Label>
                   <Form.Control
                     type="password"
-                    placeholder="••••••••"
+                    placeholder=""
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -97,14 +149,6 @@ export default function LoginPage() {
                   </Link>
                 </p>
               </Form>
-
-              <div className="mt-4 p-3 bg-light rounded">
-                <p className="text-center text-muted small mb-0">
-                  <strong>Тестовые данные:</strong><br/>
-                  Телефон: +79123456789<br/>
-                  Пароль: test
-                </p>
-              </div>
             </Card.Body>
           </Card>
         </Col>

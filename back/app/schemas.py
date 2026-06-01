@@ -7,9 +7,30 @@ class UserBase(BaseModel):
     phone: str
     role: Optional[UserRole] = UserRole.driver
     consent_pd: bool = False
+    first_name: Optional[str] = None  # 👈 Добавили
+    last_name: Optional[str] = None
+
+class UserListResponse(BaseModel):
+    id: int
+    phone: str
+    email: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    role: str
+    created_at: Optional[str] = None
 
 class UserCreate(UserBase):
+    email: Optional[str] = None
     password: str
+
+
+class UserUpdate(BaseModel):
+    """Схема для обновления данных пользователя"""
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+
 
 class UserResponse(BaseModel):
     id: int
@@ -72,3 +93,8 @@ class ViolationResponse(BaseModel):
     timestamp: datetime
     resolved: bool
     class Config: from_attributes = True
+
+class ViolationCreate(BaseModel):
+    spot_id: int
+    detected_plate: str
+    booked_plate: Optional[str] = None

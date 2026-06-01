@@ -8,18 +8,16 @@ const API_URL = '/api';
 export default function OwnerPage() {
   const [revenueData, setRevenueData] = useState([]);
   const [occupancy, setOccupancy] = useState<any>(null);
-  const [token, setToken] = useState('');
 
   useEffect(() => {
-    setToken(localStorage.getItem('token') || '');
     fetchData();
   }, []);
 
   const fetchData = async () => {
     try {
       const [revenueRes, occupancyRes] = await Promise.all([
-        fetch(`${API_URL}/owner/revenue`, { headers: { Authorization: `Bearer ${token}` } }),
-        fetch(`${API_URL}/owner/occupancy`, { headers: { Authorization: `Bearer ${token}` } })
+        fetch(`${API_URL}/owner/revenue`, { credentials: 'include', }),
+        fetch(`${API_URL}/owner/occupancy`, { credentials: 'include', })
       ]);
       setRevenueData(await revenueRes.json());
       setOccupancy(await occupancyRes.json());
@@ -30,7 +28,6 @@ export default function OwnerPage() {
 
   return (
     <>
-      <Navbar />
       <Container className="py-4">
         <h1 className="mb-4">📊 Владелец парковки</h1>
 

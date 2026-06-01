@@ -1,24 +1,73 @@
 'use client';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Navbar as BsNavbar, Nav, Container, Button } from 'react-bootstrap';
 
+const API_URL = '/api';
+
 export default function Navbar() {
   const [role, setRole] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
+  const pathname = usePathname();  // 👈 Отслеживаем изменение URL
 
-  useEffect(() => {
-    setRole(localStorage.getItem('role'));
-  }, []);
-
-  const logout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('role');
-    router.push('/login');
+  // Функция обновления роли
+  const updateRole = () => {
+    const savedRole = localStorage.getItem('role');
+    setRole(savedRole);
+    setIsLoading(false);
   };
 
-  if (!role) return null;
+  useEffect(() => {
+    updateRole();
+  }, []);
+
+  // Обновляем роль при изменении пути (после навигации)
+  useEffect(() => {
+    updateRole();
+  }, [pathname]);
+
+  const logout = async () => {
+    try {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch (error) {
+      console.error('Ошибка при выходе:', error);
+    } finally {
+      localStorage.removeItem('role');
+      setRole(null);  // 👈 Сразу обновляем состояние
+      router.push('/login');
+    }
+  };
+
+  // Показываем заглушку во время загрузки
+  if (isLoading) {
+    return (
+      <BsNavbar bg="white" expand="lg" className="shadow-sm sticky-top">
+        <Container>
+          <BsNavbar.Brand className="fw-bold text-success">
+            🚗 Smart Parking
+          </BsNavbar.Brand>
+        </Container>
+      </BsNavbar>
+    );
+  }
+
+  // Если нет роли — показываем минимальный навбар
+  if (!role) {
+    return (
+      <BsNavbar bg="white" expand="lg" className="shadow-sm sticky-top">
+        <Container>
+          <BsNavbar.Brand as={Link} href="/" className="fw-bold text-success">
+            🚗 Smart Parking
+          </BsNavbar.Brand>
+        </Container>
+      </BsNavbar>
+    );
+  }
 
   const getLinks = () => {
     const links: Record<string, { href: string; label: string; icon: string }[]> = {
@@ -56,6 +105,9 @@ export default function Navbar() {
                 {link.icon} {link.label}
               </Nav.Link>
             ))}
+            <Nav.Link as={Link} href="/profile">
+              👤 Профиль
+            </Nav.Link>
           </Nav>
           <div className="d-flex align-items-center gap-3">
             <span className="text-muted">

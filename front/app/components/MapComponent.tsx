@@ -81,7 +81,7 @@ export default function MapComponent({ onSpotSelect }: { onSpotSelect?: (spot: a
     try {
       // @ts-ignore
       const mapInstance = new ymaps.Map(mapRef.current, {
-        center: [55.751244, 37.618423],
+        center: [57.761023, 40.937144],
         zoom: 17,
         controls: ['zoomControl', 'fullscreenControl'],
       });

@@ -12,24 +12,57 @@ const ParkingMap = dynamic(() => import('../components/Map'), {
 });
 
 const API_URL = '/api';
+const PLATE_REGEX = /^[АВЕКМНОРСТУХ]\d{3}[АВЕКМНОРСТУХ]{2}\d{2,3}$/i;
 
 export default function DriverPage() {
   const [selectedSpot, setSelectedSpot] = useState<any>(null);
   const [carNumber, setCarNumber] = useState('');
+  const [carNumberError, setCarNumberError] = useState('');
   const [message, setMessage] = useState('');
   const [bookingId, setBookingId] = useState<number | null>(null);
 
+  // Валидация номера автомобиля
+  const validateCarNumber = (number: string): boolean => {
+    const trimmed = number.trim().toUpperCase();
+    if (!trimmed) {
+      setCarNumberError('Введите номер автомобиля');
+      return false;
+    }
+    if (!PLATE_REGEX.test(trimmed)) {
+      setCarNumberError('Неверный формат номера. Пример: А123ВС77');
+      return false;
+    }
+    setCarNumberError('');
+    return true;
+  };
+
+  const handleCarNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value.toUpperCase();
+    setCarNumber(value);
+    if (value) {
+      validateCarNumber(value);
+    } else {
+      setCarNumberError('');
+    }
+  };
+
   const handleBook = async () => {
-    if (!selectedSpot || !carNumber) {
-      setMessage('❌ Заполните все поля');
+    if (!selectedSpot) {
+      setMessage('❌ Выберите место на карте');
       return;
     }
+
+    const trimmedNumber = carNumber.trim().toUpperCase();
+    if (!validateCarNumber(trimmedNumber)) {
+      return;
+    }
+
     try {
       const res = await fetch(`${API_URL}/bookings/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ spot_id: selectedSpot.id, vehicle_number: carNumber })
+        body: JSON.stringify({ spot_id: selectedSpot.id, vehicle_number: trimmedNumber })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
@@ -37,6 +70,7 @@ export default function DriverPage() {
       setMessage(`✅ Место ${selectedSpot.id} успешно забронировано!`);
       setSelectedSpot(null);
       setCarNumber('');
+      setCarNumberError('');
     } catch (err: any) {
       setMessage(`❌ ${err.message}`);
     }
@@ -72,7 +106,6 @@ export default function DriverPage() {
   };
 
   const logout = () => {
-
     localStorage.removeItem('role');
     window.location.href = '/login';
   };
@@ -81,13 +114,15 @@ export default function DriverPage() {
     <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
         <h1 style={{ color: '#333' }}>🚗 Водитель</h1>
-        <button onClick={logout} style={{ padding: '8px 16px', background: '#dc3545', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
-          Выйти
-        </button>
       </div>
 
       <div style={{ marginBottom: '20px', padding: '16px', background: '#e8f5e9', borderRadius: '12px' }}>
-        <p style={{ margin: 0, color: '#2e7d32' }}>Выберите свободное место на карте (зелёные прямоугольники) и забронируйте его</p>
+        <p style={{ margin: 0, color: '#2e7d32' }}>
+          📌 <strong>Формат номера:</strong> А123ВС77 (буква, 3 цифры, 2 буквы, 2-3 цифры региона)
+        </p>
+        <p style={{ margin: '5px 0 0 0', fontSize: '12px', color: '#2e7d32' }}>
+          Допустимые буквы: А, В, Е, К, М, Н, О, Р, С, Т, У, Х
+        </p>
       </div>
 
       <ParkingMap onSpotSelect={setSelectedSpot} />
@@ -105,17 +140,41 @@ export default function DriverPage() {
             <div><strong>💰 Цена:</strong> {selectedSpot.price_per_hour} ₽/час</div>
             <div><strong>📏 Размер:</strong> {selectedSpot.width}×{selectedSpot.height} м</div>
           </div>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <input
-              type="text"
-              placeholder="Номер автомобиля (А123ВС77)"
-              value={carNumber}
-              onChange={e => setCarNumber(e.target.value)}
-              style={{ flex: 1, padding: '10px', border: '1px solid #ccc', borderRadius: '8px' }}
-            />
-            <button onClick={handleBook} style={{ padding: '10px 24px', background: '#28a745', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
-              Забронировать
-            </button>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <input
+                type="text"
+                placeholder="Номер автомобиля (А123ВС77)"
+                value={carNumber}
+                onChange={handleCarNumberChange}
+                style={{
+                  flex: 1,
+                  padding: '10px',
+                  border: carNumberError ? '1px solid #dc3545' : '1px solid #ccc',
+                  borderRadius: '8px',
+                  outline: 'none'
+                }}
+              />
+              <button
+                onClick={handleBook}
+                disabled={!!carNumberError || !carNumber.trim()}
+                style={{
+                  padding: '10px 24px',
+                  background: (!!carNumberError || !carNumber.trim()) ? '#6c757d' : '#28a745',
+                  color: 'white',
+                  border: 'none',
+                  borderRadius: '8px',
+                  cursor: (!!carNumberError || !carNumber.trim()) ? 'not-allowed' : 'pointer'
+                }}
+              >
+                Забронировать
+              </button>
+            </div>
+            {carNumberError && (
+              <div style={{ color: '#dc3545', fontSize: '14px' }}>
+                ❌ {carNumberError}
+              </div>
+            )}
           </div>
         </div>
       )}

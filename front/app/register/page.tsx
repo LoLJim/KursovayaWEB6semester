@@ -336,57 +336,60 @@ export default function RegisterPage() {
 
   // Отправка формы
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setServerError('');
+  e.preventDefault();
+  setLoading(true);
+  setServerError('');
 
-    // Валидируем все поля
-    const newErrors: Errors = {};
-    (Object.keys(formData) as Array<keyof FormData>).forEach((key) => {
-      const err = validateField(key, formData[key]);
-      if (err) newErrors[key] = err;
+  // Валидация...
+  const newErrors: Errors = {};
+  (Object.keys(formData) as Array<keyof FormData>).forEach((key) => {
+    const err = validateField(key, formData[key]);
+    if (err) newErrors[key] = err;
+  });
+  setErrors(newErrors);
+
+  if (Object.keys(newErrors).length > 0) {
+    setLoading(false);
+    const firstErrorField = Object.keys(newErrors)[0];
+    const element = document.querySelector(`[name="${firstErrorField}"]`);
+    if (element) element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
+  if (loginAvailable === false || emailAvailable === false) {
+    setServerError('Логин или email уже заняты');
+    setLoading(false);
+    return;
+  }
+
+  try {
+    const res = await fetch(`${API_URL}/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',  // ← ВАЖНО: для получения cookie
+      body: JSON.stringify({
+        phone: formData.login,
+        email: formData.email,
+        password: formData.password,
+        role: 'driver',
+        consent_pd: formData.agree,
+      }),
     });
-    setErrors(newErrors);
 
-    // Если есть ошибки - показываем их и не отправляем
-    if (Object.keys(newErrors).length > 0) {
-      setLoading(false);
-      // Скроллим к первой ошибке
-      const firstErrorField = Object.keys(newErrors)[0];
-      const element = document.querySelector(`[name="${firstErrorField}"]`);
-      if (element) element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return;
-    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'Ошибка регистрации');
 
-    if (loginAvailable === false || emailAvailable === false) {
-      setServerError('Логин или email уже заняты');
-      setLoading(false);
-      return;
-    }
+    // Сохраняем роль (токен уже в cookie)
+    localStorage.setItem('role', data.role);
 
-    try {
-      const res = await fetch(`${API_URL}/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: formData.login,
-          email: formData.email,
-          password: formData.password,
-          role: 'driver',
-          consent_pd: formData.agree,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Ошибка регистрации');
-      localStorage.setItem('role', data.role);
-      router.push('/driver');
-    } catch (err: any) {
-      setServerError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+    // Перенаправляем на страницу водителя
+    router.push('/driver');
+  } catch (err: any) {
+    setServerError(err.message);
+  } finally {
+    setLoading(false);
+  }
+};
   return (
     <section className="min-vh-100 d-flex align-items-center py-5" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
       <Container>

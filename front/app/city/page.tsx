@@ -14,10 +14,9 @@ export default function CityPage() {
   }, []);
 
   const fetchStats = async () => {
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/city/stats`, {
-        headers: { Authorization: `Bearer ${token}` }
+        credentials: 'include'
       });
       const data = await res.json();
       setStats(data);
@@ -30,7 +29,6 @@ export default function CityPage() {
 
   return (
     <>
-      <Navbar />
       <Container className="py-4">
         <h1 className="mb-4">🏛️ Городские власти - Статистика</h1>
 

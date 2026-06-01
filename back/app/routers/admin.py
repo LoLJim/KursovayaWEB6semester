@@ -37,3 +37,5 @@ def delete_spot(spot_id: int, db: Session = Depends(get_db), admin: User = Depen
     db.delete(spot)
     db.commit()
     return {"msg": "Deleted"}
+
+

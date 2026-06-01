@@ -9,16 +9,16 @@ export default function AdminPage() {
   const [spots, setSpots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newSpot, setNewSpot] = useState({ lat: 55.751, lng: 37.618, width: 4.5, height: 2.5, price_per_hour: 150 });
-  const [token, setToken] = useState('');
 
   useEffect(() => {
-    setToken(localStorage.getItem('token') || '');
     fetchSpots();
   }, []);
 
   const fetchSpots = async () => {
     try {
-      const res = await fetch(`${API_URL}/spots`);
+    const res = await fetch(`${API_URL}/spots`, {
+        credentials: 'include',  // 👈 Отправляем cookie
+      });
       const data = await res.json();
       setSpots(data);
     } catch (error) {
@@ -33,18 +33,15 @@ export default function AdminPage() {
       const res = await fetch(`${API_URL}/admin/spots`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
+          'Content-Type': 'application/json'    },
+          credentials: 'include',
         body: JSON.stringify(newSpot)
       });
       if (res.ok) {
         fetchSpots();
         setNewSpot({ lat: 55.751, lng: 37.618, width: 4.5, height: 2.5, price_per_hour: 150 });
-        alert('Место добавлено');
       }
     } catch (error) {
-      alert('Ошибка добавления');
     }
   };
 
@@ -53,9 +50,9 @@ export default function AdminPage() {
       await fetch(`${API_URL}/admin/spots/${id}/status`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({ status })
       });
       fetchSpots();
@@ -82,7 +79,6 @@ export default function AdminPage() {
 
   return (
     <>
-      <Navbar />
       <Container className="py-4">
         <h1 className="mb-4">⚙️ Администратор</h1>
 
@@ -210,6 +206,13 @@ export default function AdminPage() {
             )}
           </Card.Body>
         </Card>
+        <Row className="mt-5">
+                <Card className="shadow-sm">
+                <Button variant="outline-primary" onClick={() => window.location.href = '/admin/users'}>
+                👥 Управление пользователями
+                </Button>
+                </Card>
+                </Row>
       </Container>
     </>
   );
