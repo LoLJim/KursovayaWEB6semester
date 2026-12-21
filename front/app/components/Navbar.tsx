@@ -10,7 +10,7 @@ export default function Navbar() {
   const [role, setRole] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
-  const pathname = usePathname();  // 👈 Отслеживаем изменение URL
+  const pathname = usePathname(); // 👈 Отслеживаем изменение URL
 
   // Функция обновления роли
   const updateRole = () => {
@@ -38,7 +38,7 @@ export default function Navbar() {
       console.error('Ошибка при выходе:', error);
     } finally {
       localStorage.removeItem('role');
-      setRole(null);  // 👈 Сразу обновляем состояние
+      setRole(null); // 👈 Сразу обновляем состояние
       router.push('/login');
     }
   };
@@ -70,10 +70,13 @@ export default function Navbar() {
   }
 
   const getLinks = () => {
-    const links: Record<string, { href: string; label: string; icon: string }[]> = {
+    const links: Record<
+      string,
+      { href: string; label: string; icon: string }[]
+    > = {
       driver: [{ href: '/driver', label: 'Карта парковки', icon: '🗺️' }],
       guard: [{ href: '/guard', label: 'Нарушения', icon: '🛡️' }],
-      admin: [{ href: '/admin', label: 'Управление', icon: '⚙️' }],
+      admin: [{ href: '/admin', label: 'Управление', icon: '⚙️'},   { href: '/ocr-test', label: 'Тест OCR', icon: '🔍' },],
       owner: [{ href: '/owner', label: 'Дашборд', icon: '📊' }],
       city: [{ href: '/city', label: 'Статистика', icon: '🏛️' }],
     };
@@ -100,7 +103,7 @@ export default function Navbar() {
         <BsNavbar.Toggle aria-controls="basic-navbar-nav" />
         <BsNavbar.Collapse id="basic-navbar-nav">
           <Nav className="me-auto">
-            {getLinks().map(link => (
+            {getLinks().map((link) => (
               <Nav.Link key={link.href} as={Link} href={link.href}>
                 {link.icon} {link.label}
               </Nav.Link>
@@ -110,9 +113,7 @@ export default function Navbar() {
             </Nav.Link>
           </Nav>
           <div className="d-flex align-items-center gap-3">
-            <span className="text-muted">
-              👤 {getRoleName()}
-            </span>
+            <span className="text-muted">👤 {getRoleName()}</span>
             <Button variant="outline-danger" size="sm" onClick={logout}>
               🚪 Выйти
             </Button>

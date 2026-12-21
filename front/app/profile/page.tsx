@@ -1,7 +1,15 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
+import {
+  Container,
+  Row,
+  Col,
+  Card,
+  Form,
+  Button,
+  Alert,
+} from 'react-bootstrap';
 
 const API_URL = '/api';
 
@@ -24,7 +32,9 @@ export default function ProfilePage() {
     phone: '',
     email: '',
   });
-  const [message, setMessage] = useState<{ text: string; type: string } | null>(null);
+  const [message, setMessage] = useState<{ text: string; type: string } | null>(
+    null
+  );
 
   // Загрузка профиля
   useEffect(() => {
@@ -56,7 +66,7 @@ export default function ProfilePage() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -117,8 +127,13 @@ export default function ProfilePage() {
           <Card className="shadow-lg border-0 rounded-4">
             <Card.Body className="p-4 p-md-5">
               <div className="text-center mb-4">
-                <div className="bg-success rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style={{ width: 80, height: 80 }}>
-                  <span className="text-white" style={{ fontSize: 40 }}>👤</span>
+                <div
+                  className="bg-success rounded-circle d-inline-flex align-items-center justify-content-center mb-3"
+                  style={{ width: 80, height: 80 }}
+                >
+                  <span className="text-white" style={{ fontSize: 40 }}>
+                    👤
+                  </span>
                 </div>
                 <h2 className="fw-bold text-dark">Личный кабинет</h2>
                 <p className="text-muted">Управляйте своими данными</p>
@@ -197,12 +212,17 @@ export default function ProfilePage() {
                   <Form.Label>📅 Дата регистрации</Form.Label>
                   <Form.Control
                     type="text"
-                    value={profile.created_at ? (() => {
-  const date = new Date(profile.created_at);
-  const moscowDate = new Date(date.getTime() + 3 * 60 * 60 * 1000);
-  return moscowDate.toLocaleDateString('ru-RU');
-})() : ''}
-
+                    value={
+                      profile.created_at
+                        ? (() => {
+                            const date = new Date(profile.created_at);
+                            const moscowDate = new Date(
+                              date.getTime() + 3 * 60 * 60 * 1000
+                            );
+                            return moscowDate.toLocaleDateString('ru-RU');
+                          })()
+                        : ''
+                    }
                     disabled
                     className="bg-light"
                   />

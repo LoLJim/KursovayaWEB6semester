@@ -6,7 +6,6 @@ export default function Home() {
   const router = useRouter();
 
   useEffect(() => {
-
     const role = localStorage.getItem('role');
 
     if (role) {
@@ -17,7 +16,10 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="d-flex justify-content-center align-items-center" style={{ minHeight: '100vh' }}>
+    <div
+      className="d-flex justify-content-center align-items-center"
+      style={{ minHeight: '100vh' }}
+    >
       <div className="spinner-border text-light" role="status">
         <span className="visually-hidden">Загрузка...</span>
       </div>

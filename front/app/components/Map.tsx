@@ -22,6 +22,10 @@ const MapComponent = dynamic(() => import('./MapComponent'), {
   ),
 });
 
-export default function ParkingMap({ onSpotSelect }: { onSpotSelect?: (spot: any) => void }) {
+export default function ParkingMap({
+  onSpotSelect,
+}: {
+  onSpotSelect?: (spot: any) => void;
+}) {
   return <MapComponent onSpotSelect={onSpotSelect} />;
 }

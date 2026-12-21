@@ -1,6 +1,15 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Container, Row, Col, Card, Form, Button, Table, Badge } from 'react-bootstrap';
+import {
+  Container,
+  Row,
+  Col,
+  Card,
+  Form,
+  Button,
+  Table,
+  Badge,
+} from 'react-bootstrap';
 import Navbar from '../components/Navbar';
 
 const API_URL = '/api';
@@ -8,7 +17,13 @@ const API_URL = '/api';
 export default function AdminPage() {
   const [spots, setSpots] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [newSpot, setNewSpot] = useState({ lat: 55.751, lng: 37.618, width: 4.5, height: 2.5, price_per_hour: 150 });
+  const [newSpot, setNewSpot] = useState({
+    lat: 55.751,
+    lng: 37.618,
+    width: 4.5,
+    height: 2.5,
+    price_per_hour: 150,
+  });
 
   useEffect(() => {
     fetchSpots();
@@ -16,8 +31,8 @@ export default function AdminPage() {
 
   const fetchSpots = async () => {
     try {
-    const res = await fetch(`${API_URL}/spots`, {
-        credentials: 'include',  // 👈 Отправляем cookie
+      const res = await fetch(`${API_URL}/spots`, {
+        credentials: 'include', // 👈 Отправляем cookie
       });
       const data = await res.json();
       setSpots(data);
@@ -33,16 +48,22 @@ export default function AdminPage() {
       const res = await fetch(`${API_URL}/admin/spots`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'    },
-          credentials: 'include',
-        body: JSON.stringify(newSpot)
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify(newSpot),
       });
       if (res.ok) {
         fetchSpots();
-        setNewSpot({ lat: 55.751, lng: 37.618, width: 4.5, height: 2.5, price_per_hour: 150 });
+        setNewSpot({
+          lat: 55.751,
+          lng: 37.618,
+          width: 4.5,
+          height: 2.5,
+          price_per_hour: 150,
+        });
       }
-    } catch (error) {
-    }
+    } catch (error) {}
   };
 
   const updateStatus = async (id: number, status: string) => {
@@ -50,10 +71,10 @@ export default function AdminPage() {
       await fetch(`${API_URL}/admin/spots/${id}/status`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ status }),
       });
       fetchSpots();
     } catch (error) {
@@ -66,15 +87,19 @@ export default function AdminPage() {
       free: 'success',
       booked: 'warning',
       occupied: 'danger',
-      inactive: 'secondary'
+      inactive: 'secondary',
     };
     const labels: Record<string, string> = {
       free: 'Свободно',
       booked: 'Забронировано',
       occupied: 'Занято',
-      inactive: 'Неактивно'
+      inactive: 'Неактивно',
     };
-    return <Badge bg={variants[status] || 'secondary'}>{labels[status] || status}</Badge>;
+    return (
+      <Badge bg={variants[status] || 'secondary'}>
+        {labels[status] || status}
+      </Badge>
+    );
   };
 
   return (
@@ -96,7 +121,12 @@ export default function AdminPage() {
                           type="number"
                           step="0.001"
                           value={newSpot.lat}
-                          onChange={e => setNewSpot({...newSpot, lat: parseFloat(e.target.value)})}
+                          onChange={(e) =>
+                            setNewSpot({
+                              ...newSpot,
+                              lat: parseFloat(e.target.value),
+                            })
+                          }
                         />
                       </Form.Group>
                     </Col>
@@ -107,7 +137,12 @@ export default function AdminPage() {
                           type="number"
                           step="0.001"
                           value={newSpot.lng}
-                          onChange={e => setNewSpot({...newSpot, lng: parseFloat(e.target.value)})}
+                          onChange={(e) =>
+                            setNewSpot({
+                              ...newSpot,
+                              lng: parseFloat(e.target.value),
+                            })
+                          }
                         />
                       </Form.Group>
                     </Col>
@@ -120,7 +155,12 @@ export default function AdminPage() {
                           type="number"
                           step="0.5"
                           value={newSpot.width}
-                          onChange={e => setNewSpot({...newSpot, width: parseFloat(e.target.value)})}
+                          onChange={(e) =>
+                            setNewSpot({
+                              ...newSpot,
+                              width: parseFloat(e.target.value),
+                            })
+                          }
                         />
                       </Form.Group>
                     </Col>
@@ -131,7 +171,12 @@ export default function AdminPage() {
                           type="number"
                           step="0.5"
                           value={newSpot.height}
-                          onChange={e => setNewSpot({...newSpot, height: parseFloat(e.target.value)})}
+                          onChange={(e) =>
+                            setNewSpot({
+                              ...newSpot,
+                              height: parseFloat(e.target.value),
+                            })
+                          }
                         />
                       </Form.Group>
                     </Col>
@@ -141,10 +186,17 @@ export default function AdminPage() {
                     <Form.Control
                       type="number"
                       value={newSpot.price_per_hour}
-                      onChange={e => setNewSpot({...newSpot, price_per_hour: parseFloat(e.target.value)})}
+                      onChange={(e) =>
+                        setNewSpot({
+                          ...newSpot,
+                          price_per_hour: parseFloat(e.target.value),
+                        })
+                      }
                     />
                   </Form.Group>
-                  <Button variant="success" onClick={addSpot}>Добавить</Button>
+                  <Button variant="success" onClick={addSpot}>
+                    Добавить
+                  </Button>
                 </Form>
               </Card.Body>
             </Card>
@@ -176,8 +228,12 @@ export default function AdminPage() {
                   {spots.map((spot: any) => (
                     <tr key={spot.id}>
                       <td>{spot.id}</td>
-                      <td>{spot.lat}, {spot.lng}</td>
-                      <td>{spot.width}×{spot.height} м</td>
+                      <td>
+                        {spot.lat}, {spot.lng}
+                      </td>
+                      <td>
+                        {spot.width}×{spot.height} м
+                      </td>
                       <td>{spot.price_per_hour} ₽/час</td>
                       <td>{getStatusBadge(spot.status)}</td>
                       <td>
@@ -207,12 +263,15 @@ export default function AdminPage() {
           </Card.Body>
         </Card>
         <Row className="mt-5">
-                <Card className="shadow-sm">
-                <Button variant="outline-primary" onClick={() => window.location.href = '/admin/users'}>
-                👥 Управление пользователями
-                </Button>
-                </Card>
-                </Row>
+          <Card className="shadow-sm">
+            <Button
+              variant="outline-primary"
+              onClick={() => (window.location.href = '/admin/users')}
+            >
+              👥 Управление пользователями
+            </Button>
+          </Card>
+        </Row>
       </Container>
     </>
   );

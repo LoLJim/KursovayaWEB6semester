@@ -14,7 +14,11 @@ const statusConfig: Record<string, { color: string; label: string }> = {
 // 1 градус ≈ 111 000 метров
 const METERS_TO_DEGREES = 0.000009;
 
-export default function MapComponent({ onSpotSelect }: { onSpotSelect?: (spot: any) => void }) {
+export default function MapComponent({
+  onSpotSelect,
+}: {
+  onSpotSelect?: (spot: any) => void;
+}) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [spots, setSpots] = useState([]);
   const [map, setMap] = useState<any>(null);
@@ -60,7 +64,8 @@ export default function MapComponent({ onSpotSelect }: { onSpotSelect?: (spot: a
 
     // Создаём и загружаем скрипт
     const script = document.createElement('script');
-    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=9ddc8beb-2b75-4673-823a-2176e439f39e&lang=ru_RU';
+    script.src =
+      'https://api-maps.yandex.ru/2.1/?apikey=9ddc8beb-2b75-4673-823a-2176e439f39e&lang=ru_RU';
     script.async = true;
     script.onload = () => {
       // @ts-ignore
@@ -131,9 +136,9 @@ export default function MapComponent({ onSpotSelect }: { onSpotSelect?: (spot: a
             `,
           },
           {
-            fillColor: color + '80',  // Заливка с прозрачностью 50%
-            strokeColor: color,        // Цвет границы
-            strokeWidth: 2,            // Толщина границы
+            fillColor: color + '80', // Заливка с прозрачностью 50%
+            strokeColor: color, // Цвет границы
+            strokeWidth: 2, // Толщина границы
             cursor: spot.status === 'free' ? 'pointer' : 'default',
           }
         );

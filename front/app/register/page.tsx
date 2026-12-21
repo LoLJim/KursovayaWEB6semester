@@ -2,7 +2,15 @@
 import { useState, useEffect, useCallback, useRef, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Container, Row, Col, Card, Form, Button, Alert } from 'react-bootstrap';
+import {
+  Container,
+  Row,
+  Col,
+  Card,
+  Form,
+  Button,
+  Alert,
+} from 'react-bootstrap';
 
 const API_URL = '/api';
 
@@ -79,9 +87,7 @@ function FormField({
         </Form.Text>
       )}
       {!showError && !showValid && helpText && (
-        <Form.Text className="text-muted small d-block">
-          {helpText}
-        </Form.Text>
+        <Form.Text className="text-muted small d-block">{helpText}</Form.Text>
       )}
     </Form.Group>
   );
@@ -146,9 +152,7 @@ function PasswordField({
         </Form.Text>
       )}
       {!showError && !showValid && helpText && (
-        <Form.Text className="text-muted small d-block">
-          {helpText}
-        </Form.Text>
+        <Form.Text className="text-muted small d-block">{helpText}</Form.Text>
       )}
     </Form.Group>
   );
@@ -200,7 +204,8 @@ export default function RegisterPage() {
           if (!v) return 'Имя не может быть пустым';
           if (v.length < 2) return 'Минимум 2 символа';
           if (v.length > 15) return 'Максимум 15 символов';
-          if (!/^[a-zA-Zа-яА-ЯёЁ\s-]+$/.test(v)) return 'Только буквы, пробелы и дефис';
+          if (!/^[a-zA-Zа-яА-ЯёЁ\s-]+$/.test(v))
+            return 'Только буквы, пробелы и дефис';
           return '';
         }
         case 'login': {
@@ -208,13 +213,15 @@ export default function RegisterPage() {
           if (!v) return 'Логин не может быть пустым';
           if (v.length < 6) return 'Минимум 6 символов';
           if (v.length > 20) return 'Максимум 20 символов';
-          if (!/^[a-zA-Zа-яА-Я0-9_]+$/.test(v)) return 'Только буквы, цифры и _';
+          if (!/^[a-zA-Zа-яА-Я0-9_]+$/.test(v))
+            return 'Только буквы, цифры и _';
           return '';
         }
         case 'email': {
           const v = value.trim();
           if (!v) return 'Email не может быть пустым';
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Некорректный email';
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))
+            return 'Некорректный email';
           return '';
         }
         case 'password': {
@@ -224,7 +231,8 @@ export default function RegisterPage() {
           if (!/(?=.*[a-z])/.test(v)) return 'Добавьте строчную букву (a-z)';
           if (!/(?=.*[A-Z])/.test(v)) return 'Добавьте заглавную букву (A-Z)';
           if (!/(?=.*\d)/.test(v)) return 'Добавьте цифру (0-9)';
-          if (!/(?=.*[@$!%*?&_=+-])/.test(v)) return 'Добавьте спецсимвол (@$!%*?&_-)';
+          if (!/(?=.*[@$!%*?&_=+-])/.test(v))
+            return 'Добавьте спецсимвол (@$!%*?&_-)';
           return '';
         }
         case 'repeatpassword': {
@@ -246,9 +254,12 @@ export default function RegisterPage() {
   );
 
   // Обновление поля и мгновенная валидация
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
     const { name, value, type } = e.target;
-    const newValue = type === 'checkbox' ? (e.target as HTMLInputElement).checked : value;
+    const newValue =
+      type === 'checkbox' ? (e.target as HTMLInputElement).checked : value;
     setFormData((prev) => ({ ...prev, [name]: newValue }));
     const error = validateField(name as keyof FormData, newValue);
     setErrors((prev) => ({ ...prev, [name]: error }));
@@ -259,7 +270,9 @@ export default function RegisterPage() {
     if (login.length < 6) return;
     setLoginChecking(true);
     try {
-      const res = await fetch(`${API_URL}/auth/check-login?login=${encodeURIComponent(login)}`);
+      const res = await fetch(
+        `${API_URL}/auth/check-login?login=${encodeURIComponent(login)}`
+      );
       const data = await res.json();
       const available = !data.exists;
       setLoginAvailable(available);
@@ -279,12 +292,17 @@ export default function RegisterPage() {
     if (!emailRegex.test(email)) return;
     setEmailChecking(true);
     try {
-      const res = await fetch(`${API_URL}/auth/check-email?email=${encodeURIComponent(email)}`);
+      const res = await fetch(
+        `${API_URL}/auth/check-email?email=${encodeURIComponent(email)}`
+      );
       const data = await res.json();
       const available = !data.exists;
       setEmailAvailable(available);
       if (!available) {
-        setErrors((prev) => ({ ...prev, email: 'Этот email уже зарегистрирован' }));
+        setErrors((prev) => ({
+          ...prev,
+          email: 'Этот email уже зарегистрирован',
+        }));
       }
     } catch (e) {
       console.error(e);
@@ -336,62 +354,68 @@ export default function RegisterPage() {
 
   // Отправка формы
   const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  setLoading(true);
-  setServerError('');
+    e.preventDefault();
+    setLoading(true);
+    setServerError('');
 
-  // Валидация...
-  const newErrors: Errors = {};
-  (Object.keys(formData) as Array<keyof FormData>).forEach((key) => {
-    const err = validateField(key, formData[key]);
-    if (err) newErrors[key] = err;
-  });
-  setErrors(newErrors);
-
-  if (Object.keys(newErrors).length > 0) {
-    setLoading(false);
-    const firstErrorField = Object.keys(newErrors)[0];
-    const element = document.querySelector(`[name="${firstErrorField}"]`);
-    if (element) element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return;
-  }
-
-  if (loginAvailable === false || emailAvailable === false) {
-    setServerError('Логин или email уже заняты');
-    setLoading(false);
-    return;
-  }
-
-  try {
-    const res = await fetch(`${API_URL}/auth/register`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',  // ← ВАЖНО: для получения cookie
-      body: JSON.stringify({
-        phone: formData.login,
-        email: formData.email,
-        password: formData.password,
-        role: 'driver',
-        consent_pd: formData.agree,
-      }),
+    // Валидация...
+    const newErrors: Errors = {};
+    (Object.keys(formData) as Array<keyof FormData>).forEach((key) => {
+      const err = validateField(key, formData[key]);
+      if (err) newErrors[key] = err;
     });
+    setErrors(newErrors);
 
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || 'Ошибка регистрации');
+    if (Object.keys(newErrors).length > 0) {
+      setLoading(false);
+      const firstErrorField = Object.keys(newErrors)[0];
+      const element = document.querySelector(`[name="${firstErrorField}"]`);
+      if (element)
+        element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
-    // Сохраняем роль (токен уже в cookie)
-    localStorage.setItem('role', data.role);
+    if (loginAvailable === false || emailAvailable === false) {
+      setServerError('Логин или email уже заняты');
+      setLoading(false);
+      return;
+    }
 
-    // Перенаправляем на страницу водителя
-    router.push('/driver');
-  } catch (err: any) {
-    setServerError(err.message);
-  } finally {
-    setLoading(false);
-  }
-};
+    try {
+      const res = await fetch(`${API_URL}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include', // ← ВАЖНО: для получения cookie
+        body: JSON.stringify({
+          phone: formData.login,
+          email: formData.email,
+          password: formData.password,
+          role: 'driver',
+          consent_pd: formData.agree,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Ошибка регистрации');
+
+      // Сохраняем роль (токен уже в cookie)
+      localStorage.setItem('role', data.role);
+
+      // Перенаправляем на страницу водителя
+      router.push('/driver');
+    } catch (err: any) {
+      setServerError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
-    <section className="min-vh-100 d-flex align-items-center py-5" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
+    <section
+      className="min-vh-100 d-flex align-items-center py-5"
+      style={{
+        background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      }}
+    >
       <Container>
         <Row className="justify-content-center">
           <Col lg={10} xl={8}>
@@ -400,17 +424,24 @@ export default function RegisterPage() {
                 <div className="d-flex justify-content-between align-items-center mb-4">
                   <div style={{ width: '100px' }}></div>
                   <h2 className="text-center m-0">
-                    <i className="fas fa-user-plus me-2" style={{ color: '#667eea' }}></i>
+                    <i
+                      className="fas fa-user-plus me-2"
+                      style={{ color: '#667eea' }}
+                    ></i>
                     Зарегистрироваться
                   </h2>
-                  <Link href="/login" className="btn btn-outline-secondary btn-sm rounded-3">
+                  <Link
+                    href="/login"
+                    className="btn btn-outline-secondary btn-sm rounded-3"
+                  >
                     <i className="fas fa-arrow-left me-2"></i>Назад
                   </Link>
                 </div>
 
                 {serverError && (
                   <Alert variant="danger" className="mb-4">
-                    <i className="fas fa-exclamation-circle me-2"></i>{serverError}
+                    <i className="fas fa-exclamation-circle me-2"></i>
+                    {serverError}
                   </Alert>
                 )}
 
@@ -455,7 +486,13 @@ export default function RegisterPage() {
                         isValid={getFieldStatus('login').isValid}
                         onChange={handleChange}
                         helpText="Не менее 6 символов (буквы, цифры, _)"
-                        successMessage={loginChecking ? <i className="fas fa-spinner fa-spin me-1"></i> : '✓ Логин свободен'}
+                        successMessage={
+                          loginChecking ? (
+                            <i className="fas fa-spinner fa-spin me-1"></i>
+                          ) : (
+                            '✓ Логин свободен'
+                          )
+                        }
                       />
                     </Col>
                     <Col md={6}>
@@ -469,7 +506,13 @@ export default function RegisterPage() {
                         isValid={getFieldStatus('email').isValid}
                         onChange={handleChange}
                         helpText="Введите корректный email"
-                        successMessage={emailChecking ? <i className="fas fa-spinner fa-spin me-1"></i> : '✓ Email свободен'}
+                        successMessage={
+                          emailChecking ? (
+                            <i className="fas fa-spinner fa-spin me-1"></i>
+                          ) : (
+                            '✓ Email свободен'
+                          )
+                        }
                       />
                     </Col>
                   </Row>
@@ -512,8 +555,12 @@ export default function RegisterPage() {
                           onChange={handleChange}
                           className="rounded-3 py-2"
                           style={{
-                            borderColor: getFieldStatus('age').error && formData.age !== '' ? '#dc3545' :
-                                       getFieldStatus('age').isValid ? '#198754' : '#ced4da'
+                            borderColor:
+                              getFieldStatus('age').error && formData.age !== ''
+                                ? '#dc3545'
+                                : getFieldStatus('age').isValid
+                                  ? '#198754'
+                                  : '#ced4da',
                           }}
                         >
                           <option value="">Выберите возраст</option>
@@ -522,7 +569,8 @@ export default function RegisterPage() {
                         </Form.Select>
                         {getFieldStatus('age').error && formData.age !== '' && (
                           <div className="text-danger small mt-1">
-                            <i className="fas fa-exclamation-circle me-1"></i> {getFieldStatus('age').error}
+                            <i className="fas fa-exclamation-circle me-1"></i>{' '}
+                            {getFieldStatus('age').error}
                           </div>
                         )}
                         {getFieldStatus('age').isValid && (
@@ -534,14 +582,20 @@ export default function RegisterPage() {
                     </Col>
                     <Col md={6}>
                       <Form.Group className="mb-3">
-                        <Form.Label className="fw-semibold d-block">Пол</Form.Label>
+                        <Form.Label className="fw-semibold d-block">
+                          Пол
+                        </Form.Label>
                         <div className="d-flex gap-4">
                           <Form.Check
                             type="radio"
                             id="sexMale"
                             name="sex"
                             value="Male"
-                            label={<><i className="fas fa-mars me-1"></i> Мужской</>}
+                            label={
+                              <>
+                                <i className="fas fa-mars me-1"></i> Мужской
+                              </>
+                            }
                             checked={formData.sex === 'Male'}
                             onChange={handleChange}
                           />
@@ -550,14 +604,19 @@ export default function RegisterPage() {
                             id="sexFemale"
                             name="sex"
                             value="Female"
-                            label={<><i className="fas fa-venus me-1"></i> Женский</>}
+                            label={
+                              <>
+                                <i className="fas fa-venus me-1"></i> Женский
+                              </>
+                            }
                             checked={formData.sex === 'Female'}
                             onChange={handleChange}
                           />
                         </div>
                         {getFieldStatus('sex').error && formData.sex !== '' && (
                           <div className="text-danger small mt-1">
-                            <i className="fas fa-exclamation-circle me-1"></i> {getFieldStatus('sex').error}
+                            <i className="fas fa-exclamation-circle me-1"></i>{' '}
+                            {getFieldStatus('sex').error}
                           </div>
                         )}
                         {getFieldStatus('sex').isValid && (
@@ -577,12 +636,15 @@ export default function RegisterPage() {
                       label="Я принимаю Лицензионное соглашение"
                       checked={formData.agree}
                       onChange={handleChange}
-                      isInvalid={!!getFieldStatus('agree').error && !formData.agree}
+                      isInvalid={
+                        !!getFieldStatus('agree').error && !formData.agree
+                      }
                     />
                   </div>
                   {getFieldStatus('agree').error && !formData.agree && (
                     <div className="text-danger text-center small mb-3">
-                      <i className="fas fa-exclamation-circle me-1"></i> {getFieldStatus('agree').error}
+                      <i className="fas fa-exclamation-circle me-1"></i>{' '}
+                      {getFieldStatus('agree').error}
                     </div>
                   )}
 
@@ -593,7 +655,11 @@ export default function RegisterPage() {
                       size="lg"
                       disabled={loading}
                       className="px-5 py-2 rounded-3"
-                      style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)', border: 'none' }}
+                      style={{
+                        background:
+                          'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                        border: 'none',
+                      }}
                     >
                       {loading ? (
                         <>
@@ -602,7 +668,8 @@ export default function RegisterPage() {
                         </>
                       ) : (
                         <>
-                          <i className="fas fa-user-plus me-2"></i>Зарегистрироваться
+                          <i className="fas fa-user-plus me-2"></i>
+                          Зарегистрироваться
                         </>
                       )}
                     </Button>

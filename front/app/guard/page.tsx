@@ -1,6 +1,16 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Container, Row, Col, Card, Button, Alert, Table, Form, Modal } from 'react-bootstrap';
+import {
+  Container,
+  Row,
+  Col,
+  Card,
+  Button,
+  Alert,
+  Table,
+  Form,
+  Modal,
+} from 'react-bootstrap';
 import Navbar from '../components/Navbar';
 
 const API_URL = '/api';
@@ -8,7 +18,9 @@ const API_URL = '/api';
 export default function GuardPage() {
   const [violations, setViolations] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState<{ text: string; type: string } | null>(null);
+  const [message, setMessage] = useState<{ text: string; type: string } | null>(
+    null
+  );
   const [showModal, setShowModal] = useState(false);
   const [spots, setSpots] = useState([]);
   const [newViolation, setNewViolation] = useState({
@@ -84,12 +96,18 @@ export default function GuardPage() {
   // Разрешение нарушения
   const resolveViolation = async (id: number, action: string) => {
     try {
-      const res = await fetch(`${API_URL}/guard/violations/${id}/resolve?action=${action}`, {
-        method: 'POST',
-        credentials: 'include',
-      });
+      const res = await fetch(
+        `${API_URL}/guard/violations/${id}/resolve?action=${action}`,
+        {
+          method: 'POST',
+          credentials: 'include',
+        }
+      );
       if (res.ok) {
-        setMessage({ text: `✅ Нарушение ${action === 'confirm' ? 'подтверждено' : 'оштрафовано'}!`, type: 'success' });
+        setMessage({
+          text: `✅ Нарушение ${action === 'confirm' ? 'подтверждено' : 'оштрафовано'}!`,
+          type: 'success',
+        });
         fetchViolations();
       }
     } catch (error) {
@@ -157,13 +175,19 @@ export default function GuardPage() {
                         <tr key={v.id}>
                           <td>{v.id}</td>
                           <td>#{v.spot_id}</td>
-                          <td><strong>{v.detected_plate}</strong></td>
+                          <td>
+                            <strong>{v.detected_plate}</strong>
+                          </td>
                           <td>{v.booked_plate || '—'}</td>
-                          <td>{(() => {
+                          <td>
+                            {(() => {
                               const date = new Date(v.timestamp);
-                              const moscowDate = new Date(date.getTime() + 3 * 60 * 60 * 1000);
+                              const moscowDate = new Date(
+                                date.getTime() + 3 * 60 * 60 * 1000
+                              );
                               return moscowDate.toLocaleString('ru-RU');
-                            })()}</td>
+                            })()}
+                          </td>
                           <td>{getStatusBadge(v.resolved, v.guard_action)}</td>
                           <td>
                             {!v.resolved && (
@@ -171,7 +195,9 @@ export default function GuardPage() {
                                 <Button
                                   variant="success"
                                   size="sm"
-                                  onClick={() => resolveViolation(v.id, 'confirm')}
+                                  onClick={() =>
+                                    resolveViolation(v.id, 'confirm')
+                                  }
                                 >
                                   ✅ Подтвердить
                                 </Button>
@@ -206,7 +232,12 @@ export default function GuardPage() {
                 <Form.Label>Парковочное место</Form.Label>
                 <Form.Select
                   value={newViolation.spot_id}
-                  onChange={(e) => setNewViolation({ ...newViolation, spot_id: e.target.value })}
+                  onChange={(e) =>
+                    setNewViolation({
+                      ...newViolation,
+                      spot_id: e.target.value,
+                    })
+                  }
                 >
                   <option value="">Выберите место</option>
                   {spots.map((spot: any) => (
@@ -223,7 +254,12 @@ export default function GuardPage() {
                   type="text"
                   placeholder="А123ВС77"
                   value={newViolation.detected_plate}
-                  onChange={(e) => setNewViolation({ ...newViolation, detected_plate: e.target.value.toUpperCase() })}
+                  onChange={(e) =>
+                    setNewViolation({
+                      ...newViolation,
+                      detected_plate: e.target.value.toUpperCase(),
+                    })
+                  }
                 />
                 <Form.Text className="text-muted">
                   Формат: буква, 3 цифры, 2 буквы, 2-3 цифры (А123ВС77)
@@ -231,12 +267,19 @@ export default function GuardPage() {
               </Form.Group>
 
               <Form.Group className="mb-3">
-                <Form.Label>Ожидаемый номер (если было бронирование)</Form.Label>
+                <Form.Label>
+                  Ожидаемый номер (если было бронирование)
+                </Form.Label>
                 <Form.Control
                   type="text"
                   placeholder="Х999ХХ99 (оставьте пустым, если брони не было)"
                   value={newViolation.booked_plate}
-                  onChange={(e) => setNewViolation({ ...newViolation, booked_plate: e.target.value.toUpperCase() })}
+                  onChange={(e) =>
+                    setNewViolation({
+                      ...newViolation,
+                      booked_plate: e.target.value.toUpperCase(),
+                    })
+                  }
                 />
               </Form.Group>
             </Form>

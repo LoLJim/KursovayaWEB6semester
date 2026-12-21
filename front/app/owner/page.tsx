@@ -16,8 +16,8 @@ export default function OwnerPage() {
   const fetchData = async () => {
     try {
       const [revenueRes, occupancyRes] = await Promise.all([
-        fetch(`${API_URL}/owner/revenue`, { credentials: 'include', }),
-        fetch(`${API_URL}/owner/occupancy`, { credentials: 'include', })
+        fetch(`${API_URL}/owner/revenue`, { credentials: 'include' }),
+        fetch(`${API_URL}/owner/occupancy`, { credentials: 'include' }),
       ]);
       setRevenueData(await revenueRes.json());
       setOccupancy(await occupancyRes.json());
@@ -83,8 +83,12 @@ export default function OwnerPage() {
                 {revenueData.map((item: any, idx) => (
                   <tr key={idx}>
                     <td>{item.date}</td>
-                    <td><Badge bg="primary">{item.bookings}</Badge></td>
-                    <td><strong>{item.revenue} ₽</strong></td>
+                    <td>
+                      <Badge bg="primary">{item.bookings}</Badge>
+                    </td>
+                    <td>
+                      <strong>{item.revenue} ₽</strong>
+                    </td>
                   </tr>
                 ))}
               </tbody>

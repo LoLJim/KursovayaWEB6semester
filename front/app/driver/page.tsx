@@ -5,7 +5,16 @@ import dynamic from 'next/dynamic';
 const ParkingMap = dynamic(() => import('../components/Map'), {
   ssr: false,
   loading: () => (
-    <div style={{ height: '500px', background: '#f0f0f0', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div
+      style={{
+        height: '500px',
+        background: '#f0f0f0',
+        borderRadius: '12px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
       Загрузка карты...
     </div>
   ),
@@ -62,7 +71,10 @@ export default function DriverPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ spot_id: selectedSpot.id, vehicle_number: trimmedNumber })
+        body: JSON.stringify({
+          spot_id: selectedSpot.id,
+          vehicle_number: trimmedNumber,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail);
@@ -112,13 +124,28 @@ export default function DriverPage() {
 
   return (
     <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '20px',
+        }}
+      >
         <h1 style={{ color: '#333' }}>🚗 Водитель</h1>
       </div>
 
-      <div style={{ marginBottom: '20px', padding: '16px', background: '#e8f5e9', borderRadius: '12px' }}>
+      <div
+        style={{
+          marginBottom: '20px',
+          padding: '16px',
+          background: '#e8f5e9',
+          borderRadius: '12px',
+        }}
+      >
         <p style={{ margin: 0, color: '#2e7d32' }}>
-          📌 <strong>Формат номера:</strong> А123ВС77 (буква, 3 цифры, 2 буквы, 2-3 цифры региона)
+          📌 <strong>Формат номера:</strong> А123ВС77 (буква, 3 цифры, 2 буквы,
+          2-3 цифры региона)
         </p>
         <p style={{ margin: '5px 0 0 0', fontSize: '12px', color: '#2e7d32' }}>
           Допустимые буквы: А, В, Е, К, М, Н, О, Р, С, Т, У, Х
@@ -128,19 +155,42 @@ export default function DriverPage() {
       <ParkingMap onSpotSelect={setSelectedSpot} />
 
       {message && (
-        <div style={{ marginTop: '20px', padding: '12px', background: message.includes('✅') ? '#d4edda' : '#f8d7da', borderRadius: '8px', color: message.includes('✅') ? '#155724' : '#721c24' }}>
+        <div
+          style={{
+            marginTop: '20px',
+            padding: '12px',
+            background: message.includes('✅') ? '#d4edda' : '#f8d7da',
+            borderRadius: '8px',
+            color: message.includes('✅') ? '#155724' : '#721c24',
+          }}
+        >
           {message}
         </div>
       )}
 
       {selectedSpot && (
-        <div style={{ marginTop: '20px', padding: '20px', background: 'white', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
+        <div
+          style={{
+            marginTop: '20px',
+            padding: '20px',
+            background: 'white',
+            borderRadius: '12px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.1)',
+          }}
+        >
           <h2 style={{ marginTop: 0 }}>📍 Место #{selectedSpot.id}</h2>
           <div style={{ display: 'flex', gap: '20px', marginBottom: '20px' }}>
-            <div><strong>💰 Цена:</strong> {selectedSpot.price_per_hour} ₽/час</div>
-            <div><strong>📏 Размер:</strong> {selectedSpot.width}×{selectedSpot.height} м</div>
+            <div>
+              <strong>💰 Цена:</strong> {selectedSpot.price_per_hour} ₽/час
+            </div>
+            <div>
+              <strong>📏 Размер:</strong> {selectedSpot.width}×
+              {selectedSpot.height} м
+            </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+          >
             <div style={{ display: 'flex', gap: '10px' }}>
               <input
                 type="text"
@@ -150,9 +200,11 @@ export default function DriverPage() {
                 style={{
                   flex: 1,
                   padding: '10px',
-                  border: carNumberError ? '1px solid #dc3545' : '1px solid #ccc',
+                  border: carNumberError
+                    ? '1px solid #dc3545'
+                    : '1px solid #ccc',
                   borderRadius: '8px',
-                  outline: 'none'
+                  outline: 'none',
                 }}
               />
               <button
@@ -160,11 +212,17 @@ export default function DriverPage() {
                 disabled={!!carNumberError || !carNumber.trim()}
                 style={{
                   padding: '10px 24px',
-                  background: (!!carNumberError || !carNumber.trim()) ? '#6c757d' : '#28a745',
+                  background:
+                    !!carNumberError || !carNumber.trim()
+                      ? '#6c757d'
+                      : '#28a745',
                   color: 'white',
                   border: 'none',
                   borderRadius: '8px',
-                  cursor: (!!carNumberError || !carNumber.trim()) ? 'not-allowed' : 'pointer'
+                  cursor:
+                    !!carNumberError || !carNumber.trim()
+                      ? 'not-allowed'
+                      : 'pointer',
                 }}
               >
                 Забронировать
@@ -180,13 +238,43 @@ export default function DriverPage() {
       )}
 
       {bookingId && (
-        <div style={{ marginTop: '20px', padding: '20px', background: '#fff3cd', borderRadius: '12px', border: '1px solid #ffc107' }}>
-          <h3 style={{ marginTop: 0 }}>🎫 Активное бронирование #{bookingId}</h3>
+        <div
+          style={{
+            marginTop: '20px',
+            padding: '20px',
+            background: '#fff3cd',
+            borderRadius: '12px',
+            border: '1px solid #ffc107',
+          }}
+        >
+          <h3 style={{ marginTop: 0 }}>
+            🎫 Активное бронирование #{bookingId}
+          </h3>
           <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-            <button onClick={handleEnter} style={{ padding: '10px 24px', background: '#007bff', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+            <button
+              onClick={handleEnter}
+              style={{
+                padding: '10px 24px',
+                background: '#007bff',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+              }}
+            >
               🚪 Въехать
             </button>
-            <button onClick={handleExit} style={{ padding: '10px 24px', background: '#6c757d', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>
+            <button
+              onClick={handleExit}
+              style={{
+                padding: '10px 24px',
+                background: '#6c757d',
+                color: 'white',
+                border: 'none',
+                borderRadius: '8px',
+                cursor: 'pointer',
+              }}
+            >
               🏁 Выехать
             </button>
           </div>

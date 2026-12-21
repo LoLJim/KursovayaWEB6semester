@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base
 from app.routers import spots, bookings, admin, guard, owner, city
 from app.auth import router as auth_router
+from app.routers import ocr  # добавьте импорт
 
 Base.metadata.create_all(bind=engine)
 
@@ -30,3 +31,6 @@ app.include_router(city.router, prefix="/api")
 @app.get("/")
 def root():
     return {"message": "Smart Parking API is running"}
+
+# ... после других роутеров
+app.include_router(ocr.router, prefix="/api")
