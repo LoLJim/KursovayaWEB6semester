@@ -10,7 +10,6 @@ venv/
 # Node
 node_modules/
 .next/
-package-lock.json
 yarn.lock
 
 # IDE
@@ -31,3 +30,15 @@ Thumbs.db
 hiberfil.sys
 pagefile.sys
 DumpStack.log.tmp
+
+# Окружение
+.env.mvp
+.env.local
+
+# Резервные копии БД
+*.dump
+*.backup
+
+# next-pwa (генерируются при сборке)
+front/public/sw.js
+front/public/workbox-*.js

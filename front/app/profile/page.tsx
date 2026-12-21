@@ -1,259 +1,111 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import {
-  Container,
-  Row,
-  Col,
-  Card,
-  Form,
-  Button,
-  Alert,
-} from 'react-bootstrap';
-
-const API_URL = '/api';
+import { useState } from 'react';
+import { Alert, Button, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import RoleGuard from '../components/RoleGuard';
+import { useAuth } from '../context/AuthContext';
+import { api, getErrorText } from '../lib/api';
+import { ALL_ROLES, ROLE_LABELS, formatDate } from '../lib/format';
+import type { User } from '../lib/types';
 
 export default function ProfilePage() {
-  const router = useRouter();
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [profile, setProfile] = useState({
-    id: '',
-    phone: '',
-    email: '',
-    first_name: '',
-    last_name: '',
-    role: '',
-    created_at: '',
-  });
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    phone: '',
-    email: '',
-  });
-  const [message, setMessage] = useState<{ text: string; type: string } | null>(
-    null
+  return (
+    <RoleGuard roles={ALL_ROLES}>
+      <ProfileContent />
+    </RoleGuard>
   );
+}
 
-  // Загрузка профиля
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const res = await fetch(`${API_URL}/auth/profile`, {
-          credentials: 'include',
-        });
-        if (!res.ok) {
-          router.push('/login');
-          return;
-        }
-        const data = await res.json();
-        setProfile(data);
-        setFormData({
-          first_name: data.first_name || '',
-          last_name: data.last_name || '',
-          phone: data.phone || '',
-          email: data.email || '',
-        });
-      } catch (error) {
-        console.error('Ошибка загрузки профиля:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProfile();
-  }, [router]);
+function ProfileContent() {
+  const { user, setUser } = useAuth();
+  const [form, setForm] = useState({
+    first_name: user!.first_name,
+    last_name: user!.last_name,
+    email: user!.email ?? '',
+    vehicle_number: user!.vehicle_number ?? '',
+  });
+  const [message, setMessage] = useState<{ type: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
+    setBusy(true);
     setMessage(null);
 
     try {
-      const res = await fetch(`${API_URL}/auth/profile`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(formData),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Ошибка сохранения');
-
-      setProfile(data);
-      setMessage({ text: '✅ Профиль успешно обновлён!', type: 'success' });
-
-      // Обновляем роль в localStorage (на случай, если она изменилась)
-      if (data.role) {
-        localStorage.setItem('role', data.role);
-      }
-    } catch (err: any) {
-      setMessage({ text: `❌ ${err.message}`, type: 'danger' });
+      const updated = await api.put<User>('/auth/profile', form);
+      setUser(updated);
+      setMessage({ type: 'success', text: 'Профиль сохранён' });
+    } catch (err) {
+      setMessage({ type: 'danger', text: getErrorText(err) });
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   };
 
-  const getRoleName = (role: string) => {
-    const roles: Record<string, string> = {
-      driver: 'Водитель',
-      guard: 'Охранник',
-      admin: 'Администратор',
-      owner: 'Владелец',
-      city: 'Городские власти',
-    };
-    return roles[role] || role;
-  };
-
-  if (loading) {
-    return (
-      <Container className="py-5 text-center">
-        <div className="spinner-border text-success" role="status">
-          <span className="visually-hidden">Загрузка...</span>
-        </div>
-      </Container>
-    );
-  }
-
   return (
-    <Container className="py-4">
-      <Row className="justify-content-center">
-        <Col lg={8}>
-          <Card className="shadow-lg border-0 rounded-4">
-            <Card.Body className="p-4 p-md-5">
-              <div className="text-center mb-4">
-                <div
-                  className="bg-success rounded-circle d-inline-flex align-items-center justify-content-center mb-3"
-                  style={{ width: 80, height: 80 }}
-                >
-                  <span className="text-white" style={{ fontSize: 40 }}>
-                    👤
-                  </span>
-                </div>
-                <h2 className="fw-bold text-dark">Личный кабинет</h2>
-                <p className="text-muted">Управляйте своими данными</p>
-              </div>
+    <Container className="py-4" style={{ maxWidth: 720 }}>
+      <Card className="shadow-sm border-0">
+        <Card.Body className="p-4">
+          <h1 className="h4 mb-4">Профиль</h1>
 
-              {message && (
-                <Alert variant={message.type} className="mb-4">
-                  {message.text}
-                </Alert>
-              )}
+          {message && <Alert variant={message.type}>{message.text}</Alert>}
 
-              <Form onSubmit={handleSubmit}>
-                <Row>
-                  <Col md={6}>
-                    <Form.Group className="mb-3">
-                      <Form.Label>Имя</Form.Label>
-                      <Form.Control
-                        type="text"
-                        name="first_name"
-                        placeholder="Введите имя"
-                        value={formData.first_name}
-                        onChange={handleChange}
-                      />
-                    </Form.Group>
-                  </Col>
-                  <Col md={6}>
-                    <Form.Group className="mb-3">
-                      <Form.Label>Фамилия</Form.Label>
-                      <Form.Control
-                        type="text"
-                        name="last_name"
-                        placeholder="Введите фамилию"
-                        value={formData.last_name}
-                        onChange={handleChange}
-                      />
-                    </Form.Group>
-                  </Col>
-                </Row>
-
+          <Form onSubmit={submit}>
+            <Row>
+              <Col md={6}>
                 <Form.Group className="mb-3">
-                  <Form.Label>Логин</Form.Label>
+                  <Form.Label>Фамилия</Form.Label>
                   <Form.Control
-                    type="text"
-                    name="phone"
-                    placeholder="Логин"
-                    value={formData.phone}
-                    onChange={handleChange}
+                    value={form.last_name}
+                    onChange={(e) => setForm({ ...form, last_name: e.target.value })}
+                    required
                   />
                 </Form.Group>
-
+              </Col>
+              <Col md={6}>
                 <Form.Group className="mb-3">
-                  <Form.Label>✉️ Email</Form.Label>
+                  <Form.Label>Имя</Form.Label>
                   <Form.Control
-                    type="email"
-                    name="email"
-                    placeholder="example@mail.com"
-                    value={formData.email}
-                    onChange={handleChange}
+                    value={form.first_name}
+                    onChange={(e) => setForm({ ...form, first_name: e.target.value })}
+                    required
                   />
                 </Form.Group>
+              </Col>
+            </Row>
 
-                <Form.Group className="mb-3">
-                  <Form.Label>🔑 Роль</Form.Label>
-                  <Form.Control
-                    type="text"
-                    value={getRoleName(profile.role)}
-                    disabled
-                    className="bg-light"
-                  />
-                  <Form.Text className="text-muted">
-                    Роль нельзя изменить. Обратитесь к администратору.
-                  </Form.Text>
-                </Form.Group>
+            <Form.Group className="mb-3">
+              <Form.Label>Email</Form.Label>
+              <Form.Control
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+              />
+            </Form.Group>
 
-                <Form.Group className="mb-4">
-                  <Form.Label>📅 Дата регистрации</Form.Label>
-                  <Form.Control
-                    type="text"
-                    value={
-                      profile.created_at
-                        ? (() => {
-                            const date = new Date(profile.created_at);
-                            const moscowDate = new Date(
-                              date.getTime() + 3 * 60 * 60 * 1000
-                            );
-                            return moscowDate.toLocaleDateString('ru-RU');
-                          })()
-                        : ''
-                    }
-                    disabled
-                    className="bg-light"
-                  />
-                </Form.Group>
+            {user!.role === 'driver' && (
+              <Form.Group className="mb-3">
+                <Form.Label>Номер автомобиля</Form.Label>
+                <Form.Control
+                  placeholder="А123ВС44"
+                  value={form.vehicle_number}
+                  onChange={(e) => setForm({ ...form, vehicle_number: e.target.value.toUpperCase() })}
+                />
+              </Form.Group>
+            )}
 
-                <div className="d-flex gap-3">
-                  <Button
-                    type="submit"
-                    variant="success"
-                    size="lg"
-                    disabled={saving}
-                    className="flex-grow-1"
-                  >
-                    {saving ? 'Сохранение...' : '💾 Сохранить изменения'}
-                  </Button>
-                  <Button
-                    variant="outline-secondary"
-                    size="lg"
-                    onClick={() => {
-                      const role = localStorage.getItem('role');
-                      router.push(`/${role}`);
-                    }}
-                  >
-                    Назад
-                  </Button>
-                </div>
-              </Form>
-            </Card.Body>
-          </Card>
-        </Col>
-      </Row>
+            <Row className="mb-4 small text-muted">
+              <Col sm={4}>Телефон: {user!.phone}</Col>
+              <Col sm={4}>Роль: {ROLE_LABELS[user!.role]}</Col>
+              <Col sm={4}>С нами с {formatDate(user!.created_at)}</Col>
+            </Row>
+
+            <Button type="submit" variant="success" disabled={busy}>
+              {busy ? 'Сохранение...' : 'Сохранить'}
+            </Button>
+          </Form>
+        </Card.Body>
+      </Card>
     </Container>
   );
 }

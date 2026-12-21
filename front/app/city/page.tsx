@@ -1,90 +1,80 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Container, Row, Col, Card } from 'react-bootstrap';
-import Navbar from '../components/Navbar';
-
-const API_URL = '/api';
+import { Alert, Card, Col, Container, Form, Row } from 'react-bootstrap';
+import Loading from '../components/Loading';
+import RoleGuard from '../components/RoleGuard';
+import { api, getErrorText } from '../lib/api';
+import { formatDate } from '../lib/format';
+import type { CityStats } from '../lib/types';
 
 export default function CityPage() {
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  return (
+    <RoleGuard roles={['city', 'system_admin']}>
+      <CityContent />
+    </RoleGuard>
+  );
+}
+
+function CityContent() {
+  const [days, setDays] = useState(30);
+  const [stats, setStats] = useState<CityStats | null>(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    setStats(null);
+    api
+      .get<CityStats>(`/stats/city?days=${days}`)
+      .then(setStats)
+      .catch((e) => setError(getErrorText(e)));
+  }, [days]);
 
-  const fetchStats = async () => {
-    try {
-      const res = await fetch(`${API_URL}/city/stats`, {
-        credentials: 'include',
-      });
-      const data = await res.json();
-      setStats(data);
-    } catch (error) {
-      console.error('Ошибка загрузки:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const cards: [keyof CityStats, string, string][] = [
+    ['parkings', 'Парковок', 'primary'],
+    ['total_spots', 'Парковочных мест', 'primary'],
+    ['free_spots', 'Свободно', 'success'],
+    ['booked_spots', 'Забронировано', 'warning'],
+    ['occupied_spots', 'Занято', 'danger'],
+    ['inactive_spots', 'Отключено', 'secondary'],
+    ['bookings', 'Бронирований за период', 'info'],
+    ['active_bookings', 'Активных бронирований', 'info'],
+    ['violations', 'Нарушений за период', 'danger'],
+  ];
 
   return (
-    <>
-      <Container className="py-4">
-        <h1 className="mb-4">🏛️ Городские власти - Статистика</h1>
+    <Container className="py-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 className="h3 mb-0">Парковки города</h1>
+        <Form.Select style={{ width: 160 }} value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {[7, 30, 90, 365].map((d) => (
+            <option key={d} value={d}>
+              {d} дней
+            </option>
+          ))}
+        </Form.Select>
+      </div>
 
-        {loading ? (
-          <div className="text-center py-5">
-            <div className="spinner-border text-success" role="status">
-              <span className="visually-hidden">Загрузка...</span>
-            </div>
-          </div>
-        ) : (
-          stats && (
-            <Row>
-              <Col md={4} className="mb-4">
-                <Card className="shadow-sm border-0 bg-primary bg-opacity-10">
+      {error && <Alert variant="danger">{error}</Alert>}
+      {!stats && !error && <Loading />}
+
+      {stats && (
+        <>
+          <p className="text-muted">
+            Период: {formatDate(stats.period.date_from)} – {formatDate(stats.period.date_to)}
+          </p>
+          <Row className="g-3" xs={1} sm={2} md={3}>
+            {cards.map(([key, label, color]) => (
+              <Col key={key}>
+                <Card className={`border-0 shadow-sm bg-${color} bg-opacity-10`}>
                   <Card.Body className="text-center">
-                    <h2 className="display-4">{stats.total_bookings}</h2>
-                    <p className="text-muted mb-0">Всего бронирований</p>
+                    <div className="display-6 fw-bold">{stats[key] as number}</div>
+                    <div className="text-muted">{label}</div>
                   </Card.Body>
                 </Card>
               </Col>
-              <Col md={4} className="mb-4">
-                <Card className="shadow-sm border-0 bg-warning bg-opacity-10">
-                  <Card.Body className="text-center">
-                    <h2 className="display-4">{stats.active_bookings}</h2>
-                    <p className="text-muted mb-0">Активных бронирований</p>
-                  </Card.Body>
-                </Card>
-              </Col>
-              <Col md={4} className="mb-4">
-                <Card className="shadow-sm border-0 bg-success bg-opacity-10">
-                  <Card.Body className="text-center">
-                    <h2 className="display-4">{stats.total_spots}</h2>
-                    <p className="text-muted mb-0">Всего парковочных мест</p>
-                  </Card.Body>
-                </Card>
-              </Col>
-              <Col md={6} className="mb-4">
-                <Card className="shadow-sm border-0 bg-danger bg-opacity-10">
-                  <Card.Body className="text-center">
-                    <h2 className="display-4">{stats.occupied_spots}</h2>
-                    <p className="text-muted mb-0">Занято мест</p>
-                  </Card.Body>
-                </Card>
-              </Col>
-              <Col md={6} className="mb-4">
-                <Card className="shadow-sm border-0 bg-info bg-opacity-10">
-                  <Card.Body className="text-center">
-                    <h2 className="display-4">{stats.free_spots}</h2>
-                    <p className="text-muted mb-0">Свободно мест</p>
-                  </Card.Body>
-                </Card>
-              </Col>
-            </Row>
-          )
-        )}
-      </Container>
-    </>
+            ))}
+          </Row>
+        </>
+      )}
+    </Container>
   );
 }

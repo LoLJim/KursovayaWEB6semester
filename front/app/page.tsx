@@ -1,28 +1,19 @@
 'use client';
-import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import Loading from './components/Loading';
+import { useAuth } from './context/AuthContext';
+import { ROLE_HOME } from './lib/format';
 
+// Перенаправление на стартовую страницу роли
 export default function Home() {
+  const { user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    const role = localStorage.getItem('role');
+    if (loading) return;
+    router.replace(user ? ROLE_HOME[user.role] : '/login');
+  }, [user, loading, router]);
 
-    if (role) {
-      router.push(`/${role}`);
-    } else {
-      router.push('/login');
-    }
-  }, []);
-
-  return (
-    <div
-      className="d-flex justify-content-center align-items-center"
-      style={{ minHeight: '100vh' }}
-    >
-      <div className="spinner-border text-light" role="status">
-        <span className="visually-hidden">Загрузка...</span>
-      </div>
-    </div>
-  );
+  return <Loading />;
 }

@@ -5,6 +5,10 @@ const withPWA = require('next-pwa')({
   disable: process.env.NODE_ENV === 'development',
 });
 
+// Адрес backend для прокси:
+// в Docker — http://backend:8000, без Docker — http://localhost:8001
+const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -12,7 +16,7 @@ const nextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: `http://${process.env.NEXT_PUBLIC_BACKEND_IP || 'localhost'}:8000/api/:path*`,
+        destination: `${BACKEND_URL}/api/:path*`,
       },
     ];
   },

@@ -1,36 +1,54 @@
-from fastapi import FastAPI
+import asyncio
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.database import engine, Base
-from app.routers import spots, bookings, admin, guard, owner, city
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
 from app.auth import router as auth_router
-from app.routers import ocr  # добавьте импорт
+from app.booking_service import booking_worker
+from app.database import get_db
+from app.routers import admin, bookings, parkings, stats, system_admin, violations
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="Smart Parking API", version="1.0.0")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Запуск фоновой обработки броней вместе с приложением
+    task = asyncio.create_task(booking_worker())
+    yield
+    # Остановка при завершении приложения
+    task.cancel()
 
-# 👇 ПРАВИЛЬНЫЕ НАСТРОЙКИ CORS
+
+app = FastAPI(title="Smart Parking API", version="1.0.0", lifespan=lifespan)
+
+# Frontend ходит через прокси Next.js (тот же адрес), поэтому CORS нужен
+# только для прямых обращений к API с другого адреса
+cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3001")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000",
-                   "http://10.232.196.205:3000",
-                   "http://10.232.196.205:8000"],  # ТОЧНЫЙ АДРЕС, НЕ ЗВЁЗДОЧКА!
-    allow_credentials=True,                   # ОБЯЗАТЕЛЬНО ДЛЯ COOKIE
+    allow_origins=[origin.strip() for origin in cors_origins.split(",")],
+    allow_credentials=True,  # обязательно для cookie
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 app.include_router(auth_router, prefix="/api")
-app.include_router(spots.router, prefix="/api")
-app.include_router(bookings.router, prefix="/api")
+app.include_router(parkings.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
-app.include_router(guard.router, prefix="/api")
-app.include_router(owner.router, prefix="/api")
-app.include_router(city.router, prefix="/api")
+app.include_router(system_admin.router, prefix="/api")
+app.include_router(bookings.router, prefix="/api")
+app.include_router(violations.router, prefix="/api")
+app.include_router(stats.router, prefix="/api")
 
-@app.get("/")
-def root():
-    return {"message": "Smart Parking API is running"}
 
-# ... после других роутеров
-app.include_router(ocr.router, prefix="/api")
+@app.get("/api/health", tags=["Служебные"])
+def health(db: Session = Depends(get_db)):
+    """Проверка работы API и подключения к БД."""
+    db.execute(text("SELECT 1"))
+    return {"status": "ok"}

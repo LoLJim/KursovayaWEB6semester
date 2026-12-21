@@ -1,343 +1,412 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
-from fastapi.security import OAuth2PasswordBearer
-from sqlalchemy.orm import Session
-from jose import jwt, JWTError
-from datetime import datetime, timedelta
-from passlib.context import CryptContext
-from app.database import get_db
-from app.models import User
-from app.schemas import UserCreate, LoginRequest, UserUpdate
+"""
+Авторизация пользователей Smart Parking.
+
+Содержит:
+  - хеширование и проверку паролей (bcrypt);
+  - создание JWT и хранение его в httpOnly-cookie;
+  - схемы запросов и ответов авторизации;
+  - зависимости FastAPI для проверки пользователя и ролей;
+  - эндпоинты /api/auth/*.
+"""
+
 import os
+import re
+from datetime import datetime, timedelta, timezone
+from typing import Optional
 
-SECRET_KEY = os.getenv("SECRET_KEY", "supersecretkey123")
+import bcrypt
+import jwt
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models import User, UserRole
+
+
+# ============================================================
+# Настройки
+# ============================================================
+
+SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
 
-# Настройка хэширования паролей
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Для HTTPS установить COOKIE_SECURE=true
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "false").lower() == "true"
+COOKIE_NAME = "access_token"
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+if not SECRET_KEY:
+    raise RuntimeError("Не задана переменная окружения SECRET_KEY")
 
 
-# ========== ФУНКЦИИ ХЭШИРОВАНИЯ ==========
+# ============================================================
+# Пароли
+# ============================================================
 
 def hash_password(password: str) -> str:
-    """Хэширует пароль"""
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Проверяет пароль"""
-    return pwd_context.verify(plain_password, hashed_password)
+def verify_password(password: str, hashed_password: str) -> bool:
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), hashed_password.encode("utf-8"))
+    except ValueError:
+        # Некорректный формат хеша в БД
+        return False
 
 
-# ========== JWT ФУНКЦИИ ==========
-
-def create_access_token(data: dict) -> str:
-    to_encode = data.copy()
-    expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+# Хеш для проверки несуществующего пользователя: время ответа при входе
+# одинаковое, и по нему нельзя узнать, зарегистрирован ли телефон
+_DUMMY_HASH = hash_password("dummy-password-for-timing")
 
 
-def decode_token(token: str) -> dict:
-    return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+# ============================================================
+# JWT и cookie
+# ============================================================
+
+def create_access_token(user: User) -> str:
+    expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload = {
+        "sub": str(user.id),
+        "role": user.role.value,
+        "exp": expire,
+    }
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def get_current_user(request: Request, db: Session = Depends(get_db)):
-    """Получение пользователя из cookie"""
-    token = request.cookies.get("access_token")
+def set_auth_cookie(response: Response, user: User) -> None:
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=create_access_token(user),
+        httponly=True,          # недоступна из JavaScript
+        secure=COOKIE_SECURE,   # только HTTPS, если включено
+        samesite="lax",
+        max_age=ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        path="/",
+    )
 
+
+def clear_auth_cookie(response: Response) -> None:
+    response.delete_cookie(COOKIE_NAME, path="/")
+
+
+# ============================================================
+# Вспомогательные функции проверки данных
+# ============================================================
+
+def normalize_phone(value: str) -> str:
+    """Приводит телефон к формату +79123456789."""
+    phone = re.sub(r"[\s\-()]", "", value)
+
+    # 89123456789 -> +79123456789
+    if phone.startswith("8") and len(phone) == 11:
+        phone = "+7" + phone[1:]
+
+    if not re.fullmatch(r"\+\d{10,15}", phone):
+        raise ValueError("Телефон должен быть в формате +79123456789")
+
+    return phone
+
+
+def normalize_vehicle(value: Optional[str]) -> Optional[str]:
+    """«а 123 вс 44» -> «А123ВС44»"""
+    if value is None:
+        return None
+    value = value.replace(" ", "").upper()
+    return value or None
+
+
+# ============================================================
+# Схемы запросов и ответов
+# ============================================================
+
+class RegisterRequest(BaseModel):
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
+    phone: str
+    email: Optional[EmailStr] = None
+    password: str = Field(min_length=8)
+    password_confirm: str
+    vehicle_number: Optional[str] = Field(default=None, max_length=20)
+    consent_pd: bool
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str) -> str:
+        return normalize_phone(value)
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Поле не может быть пустым")
+        return value
+
+    @field_validator("password")
+    @classmethod
+    def check_password(cls, value: str) -> str:
+        # bcrypt учитывает только первые 72 байта пароля
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Пароль слишком длинный")
+        return value
+
+    @field_validator("vehicle_number")
+    @classmethod
+    def check_vehicle(cls, value: Optional[str]) -> Optional[str]:
+        return normalize_vehicle(value)
+
+    @model_validator(mode="after")
+    def check_form(self):
+        if self.password != self.password_confirm:
+            raise ValueError("Пароли не совпадают")
+        if not self.consent_pd:
+            raise ValueError("Необходимо согласие на обработку персональных данных")
+        return self
+
+
+class LoginRequest(BaseModel):
+    phone: str
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("phone")
+    @classmethod
+    def check_phone(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
+class AuthResponse(BaseModel):
+    """Токен передаётся в cookie, в теле ответа только роль."""
+    role: UserRole
+    user_id: int
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    first_name: str
+    last_name: str
+    phone: str
+    email: Optional[str]
+    role: UserRole
+    vehicle_number: Optional[str]
+    is_blocked: bool
+    created_at: datetime
+
+
+class ProfileUpdate(BaseModel):
+    """
+    Телефон не меняется: это логин, по ЛР № 2 его смена
+    требует подтверждения по SMS.
+    """
+    first_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    last_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    # Пустая строка — удалить email
+    email: Optional[str] = Field(default=None, max_length=100)
+    vehicle_number: Optional[str] = Field(default=None, max_length=20)
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if value and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+            raise ValueError("Некорректный email")
+        return value
+
+    @field_validator("vehicle_number")
+    @classmethod
+    def check_vehicle(cls, value: Optional[str]) -> Optional[str]:
+        # Пустая строка — удалить номер автомобиля
+        if value is None:
+            return None
+        return normalize_vehicle(value) or ""
+
+
+class AvailabilityResponse(BaseModel):
+    exists: bool
+
+
+# ============================================================
+# Зависимости FastAPI
+# ============================================================
+
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    """Пользователь по JWT из cookie."""
+    unauthorized = HTTPException(status.HTTP_401_UNAUTHORIZED, "Требуется авторизация")
+
+    token = request.cookies.get(COOKIE_NAME)
     if not token:
-        raise HTTPException(status_code=401, detail="Not authenticated")
+        raise unauthorized
 
     try:
-        payload = decode_token(token)
-        phone = payload.get("sub")
-        if phone is None:
-            raise HTTPException(status_code=401, detail="Invalid token")
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        user_id = int(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError):
+        raise unauthorized
 
-    user = db.query(User).filter(User.phone == phone).first()
+    user = db.get(User, user_id)
     if user is None:
-        raise HTTPException(status_code=401, detail="User not found")
+        raise unauthorized
+
+    if user.is_blocked:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Учётная запись заблокирована")
+
     return user
 
 
-def get_current_admin(user: User = Depends(get_current_user)):
-    if user.role != "admin":
-        raise HTTPException(403, "Admin required")
-    return user
+def require_roles(*roles: UserRole):
+    """Пример: Depends(require_roles(UserRole.admin, UserRole.owner))"""
+
+    def checker(user: User = Depends(get_current_user)) -> User:
+        if user.role not in roles:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав")
+        return user
+
+    return checker
 
 
-def get_current_guard(user: User = Depends(get_current_user)):
-    if user.role not in ["guard", "admin"]:
-        raise HTTPException(403, "Guard or admin required")
-    return user
+# Готовые проверки ролей для роутеров
+get_current_driver = require_roles(UserRole.driver)
+get_current_guard = require_roles(UserRole.guard, UserRole.admin)
+get_current_admin = require_roles(UserRole.admin)
+get_current_owner = require_roles(UserRole.owner)
+get_current_system_admin = require_roles(UserRole.system_admin)
 
 
-def get_current_owner(user: User = Depends(get_current_user)):
-    if user.role != "owner":
-        raise HTTPException(403, "Owner required")
-    return user
+# ============================================================
+# Эндпоинты /api/auth/*
+# ============================================================
+
+router = APIRouter(prefix="/auth", tags=["Авторизация"])
 
 
-def get_current_city(user: User = Depends(get_current_user)):
-    if user.role != "city":
-        raise HTTPException(403, "City authority required")
-    return user
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+def register(data: RegisterRequest, response: Response, db: Session = Depends(get_db)):
+    """Регистрация водителя. Роль из запроса не принимается."""
+    if db.query(User).filter(User.phone == data.phone).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Этот номер телефона уже зарегистрирован")
 
+    email = data.email.lower() if data.email else None
 
-# ========== ЭНДПОИНТЫ ==========
+    if email and db.query(User).filter(User.email == email).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Этот email уже зарегистрирован")
 
-@router.post("/register")
-def register(user: UserCreate, response: Response, db: Session = Depends(get_db)):
-    existing = db.query(User).filter(User.phone == user.phone).first()
-    if existing:
-        raise HTTPException(400, "Phone already registered")
-
-    # Проверка email
-    if user.email:
-        existing_email = db.query(User).filter(User.email == user.email).first()
-        if existing_email:
-            raise HTTPException(400, "Email already registered")
-
-    # Хэшируем пароль
-    hashed = hash_password(user.password)
-
-    db_user = User(
-        phone=user.phone,
-        email=user.email,  # 👈 Убедитесь, что поле есть
-        hashed_password=hashed,
-        role=user.role,
-        consent_pd=user.consent_pd
+    user = User(
+        first_name=data.first_name,
+        last_name=data.last_name,
+        phone=data.phone,
+        email=email,
+        hashed_password=hash_password(data.password),
+        role=UserRole.driver,
+        vehicle_number=data.vehicle_number,
+        consent_pd=True,
     )
-    db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
+    db.add(user)
 
-    # 👇 СОЗДАЁМ ТОКЕН И УСТАНАВЛИВАЕМ COOKIE
-    token = create_access_token({
-        "sub": db_user.phone,
-        "role": db_user.role.value,
-        "user_id": db_user.id
-    })
+    try:
+        db.commit()
+    except IntegrityError:
+        # Одновременная регистрация с теми же данными
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Телефон или email уже зарегистрирован")
 
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        secure=False,
-        samesite="lax",
-        max_age=86400,
-        path="/",
-    )
+    db.refresh(user)
+    set_auth_cookie(response, user)
+    return AuthResponse(role=user.role, user_id=user.id)
 
-    return {"role": db_user.role.value}  # ← Возвращаем только роль
 
-@router.post("/login")
-def login(login: LoginRequest, response: Response, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.phone == login.phone).first()
+@router.post("/login", response_model=AuthResponse)
+def login(data: LoginRequest, response: Response, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.phone == data.phone).first()
 
-    # Проверяем пароль через bcrypt
-    if not user or not verify_password(login.password, user.hashed_password):
-        raise HTTPException(401, "Invalid credentials")
+    if user is None:
+        verify_password(data.password, _DUMMY_HASH)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный телефон или пароль")
 
-    token = create_access_token({
-        "sub": user.phone,
-        "role": user.role.value,
-        "user_id": user.id
-    })
+    if not verify_password(data.password, user.hashed_password):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный телефон или пароль")
 
-    # Устанавливаем cookie
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        secure=False,  # Для localhost = False, для продакшена True
-        samesite="lax",
-        max_age=86400,  # 24 часа
-        path="/",
-    )
+    if user.is_blocked:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Учётная запись заблокирована")
 
-    return {"role": user.role.value}
+    set_auth_cookie(response, user)
+    return AuthResponse(role=user.role, user_id=user.id)
 
 
 @router.post("/logout")
 def logout(response: Response):
-    response.delete_cookie("access_token", path="/")
-    return {"msg": "Logged out"}
+    clear_auth_cookie(response)
+    return {"message": "Выход выполнен"}
 
 
-@router.get("/me")
-def get_me(current_user: User = Depends(get_current_user)):
-    return {
-        "id": current_user.id,
-        "phone": current_user.phone,
-        "role": current_user.role.value,
-    }
+@router.get("/me", response_model=UserResponse)
+def me(user: User = Depends(get_current_user)):
+    """Текущий пользователь. Frontend проверяет по нему, жива ли сессия."""
+    return user
 
 
-# ========== ДОПОЛНИТЕЛЬНЫЕ ЭНДПОИНТЫ ==========
-
-@router.get("/check-login")
-def check_login(login: str, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.phone == login).first()
-    return {"exists": user is not None}
+@router.get("/profile", response_model=UserResponse)
+def get_profile(user: User = Depends(get_current_user)):
+    return user
 
 
-@router.get("/check-email")
-def check_email(email: str, db: Session = Depends(get_db)):
-    user = db.query(User).filter(User.email == email).first()
-    return {"exists": user is not None}
-
-
-# Добавьте эти эндпоинты в конец файла auth.py
-
-@router.get("/profile")
-def get_profile(current_user: User = Depends(get_current_user)):
-    """Получение профиля текущего пользователя"""
-    return {
-        "id": current_user.id,
-        "phone": current_user.phone,
-        "email": current_user.email,
-        "first_name": current_user.first_name,
-        "last_name": current_user.last_name,
-        "role": current_user.role.value,
-        "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
-    }
-
-
-@router.put("/profile")
+@router.put("/profile", response_model=UserResponse)
 def update_profile(
-        profile_data: UserUpdate,
-        current_user: User = Depends(get_current_user),
-        db: Session = Depends(get_db)
+    data: ProfileUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Обновление профиля пользователя"""
+    if data.first_name is not None:
+        user.first_name = data.first_name.strip()
 
-    # Обновляем только переданные поля
-    if profile_data.first_name is not None:
-        current_user.first_name = profile_data.first_name
-    if profile_data.last_name is not None:
-        current_user.last_name = profile_data.last_name
-    if profile_data.phone is not None:
-        # Проверяем, что телефон не занят другим пользователем
-        existing = db.query(User).filter(
-            User.phone == profile_data.phone,
-            User.id != current_user.id
-        ).first()
-        if existing:
-            raise HTTPException(400, "Логин уже используется другим пользователем")
-        current_user.phone = profile_data.phone
-    if profile_data.email is not None:
-        # Проверяем, что email не занят другим пользователем
-        if profile_data.email:
-            existing = db.query(User).filter(
-                User.email == profile_data.email,
-                User.id != current_user.id
-            ).first()
-            if existing:
-                raise HTTPException(400, "Email уже используется другим пользователем")
-        current_user.email = profile_data.email
+    if data.last_name is not None:
+        user.last_name = data.last_name.strip()
 
-    db.commit()
-    db.refresh(current_user)
+    if data.email is not None:
+        if data.email == "":
+            user.email = None
+        else:
+            taken = (
+                db.query(User)
+                .filter(User.email == data.email, User.id != user.id)
+                .first()
+            )
+            if taken:
+                raise HTTPException(status.HTTP_409_CONFLICT, "Этот email уже используется")
+            user.email = data.email
 
-    return {
-        "id": current_user.id,
-        "phone": current_user.phone,
-        "email": current_user.email,
-        "first_name": current_user.first_name,
-        "last_name": current_user.last_name,
-        "role": current_user.role.value,
-        "created_at": current_user.created_at.isoformat() if current_user.created_at else None,
-    }
+    if data.vehicle_number is not None:
+        user.vehicle_number = data.vehicle_number or None
 
-
-@router.get("/admin/users")
-def get_all_users(
-        current_user: User = Depends(get_current_admin),
-        db: Session = Depends(get_db)
-):
-    """Получение списка всех пользователей (только для админа)"""
-    users = db.query(User).all()
-    return [
-        {
-            "id": u.id,
-            "phone": u.phone,
-            "email": u.email,
-            "first_name": u.first_name,
-            "last_name": u.last_name,
-            "role": u.role.value,
-            "created_at": u.created_at.isoformat() if u.created_at else None,
-        }
-        for u in users
-    ]
-
-
-@router.put("/admin/users/{user_id}/role")
-def change_user_role(
-        user_id: int,
-        role: str,
-        current_user: User = Depends(get_current_admin),
-        db: Session = Depends(get_db)
-):
-    """Смена роли пользователя (только для админа)"""
-
-    # Нельзя менять роль самому себе
-    if user_id == current_user.id:
-        raise HTTPException(400, "Нельзя изменить роль самого себя")
-
-    # Находим пользователя
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(404, "Пользователь не найден")
-
-    # Нельзя менять роль другого администратора
-    if user.role == UserRole.admin:
-        raise HTTPException(400, "Нельзя изменять роль другого администратора")
-
-    # Проверяем, что роль существует
     try:
-        new_role = UserRole(role)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Этот email уже используется")
+
+    db.refresh(user)
+    return user
+
+
+# Проверки для формы регистрации (подсветка «уже занято» при вводе)
+
+@router.get("/check-phone", response_model=AvailabilityResponse)
+def check_phone(phone: str, db: Session = Depends(get_db)):
+    try:
+        phone = normalize_phone(phone)
     except ValueError:
-        raise HTTPException(400, f"Неверная роль. Доступные роли: driver, guard, admin, owner, city")
+        return AvailabilityResponse(exists=False)
 
-    user.role = new_role
-    db.commit()
-
-    return {
-        "id": user.id,
-        "phone": user.phone,
-        "role": user.role.value,
-        "message": f"Роль пользователя изменена на {role}"
-    }
+    exists = db.query(User.id).filter(User.phone == phone).first() is not None
+    return AvailabilityResponse(exists=exists)
 
 
-@router.delete("/admin/users/{user_id}")
-def delete_user(
-        user_id: int,
-        current_user: User = Depends(get_current_admin),
-        db: Session = Depends(get_db)
-):
-    """Удаление пользователя (только для админа)"""
-
-    # Нельзя удалить самого себя
-    if user_id == current_user.id:
-        raise HTTPException(400, "Нельзя удалить самого себя")
-
-    # Находим пользователя
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(404, "Пользователь не найден")
-
-    # Нельзя удалять другого администратора
-    if user.role == UserRole.admin:
-        raise HTTPException(400, "Нельзя удалять другого администратора")
-
-    db.delete(user)
-    db.commit()
-
-    return {"message": f"Пользователь {user.phone} успешно удалён"}
+@router.get("/check-email", response_model=AvailabilityResponse)
+def check_email(email: str, db: Session = Depends(get_db)):
+    exists = db.query(User.id).filter(User.email == email.strip().lower()).first() is not None
+    return AvailabilityResponse(exists=exists)

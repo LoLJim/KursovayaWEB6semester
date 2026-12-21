@@ -1,302 +1,338 @@
 'use client';
-import { useEffect, useState } from 'react';
-import {
-  Container,
-  Row,
-  Col,
-  Card,
-  Button,
-  Alert,
-  Table,
-  Form,
-  Modal,
-} from 'react-bootstrap';
-import Navbar from '../components/Navbar';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Badge, Button, ButtonGroup, Card, Container, Form, Modal, Table } from 'react-bootstrap';
+import Loading from '../components/Loading';
+import RoleGuard from '../components/RoleGuard';
+import { api, getErrorText } from '../lib/api';
+import { SPOT_STATUS, VIOLATION_ACTIONS, formatDateTime } from '../lib/format';
+import type { CheckResult, Spot, Violation } from '../lib/types';
 
-const API_URL = '/api';
+const REFRESH_MS = 15000;
+
+type Message = { type: 'success' | 'danger' | 'warning'; text: string } | null;
 
 export default function GuardPage() {
-  const [violations, setViolations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [message, setMessage] = useState<{ text: string; type: string } | null>(
-    null
-  );
-  const [showModal, setShowModal] = useState(false);
-  const [spots, setSpots] = useState([]);
-  const [newViolation, setNewViolation] = useState({
-    spot_id: '',
-    detected_plate: '',
-    booked_plate: '',
-  });
-
-  // Загрузка нарушений
-  const fetchViolations = async () => {
-    try {
-      const res = await fetch(`${API_URL}/guard/violations`, {
-        credentials: 'include',
-      });
-      const data = await res.json();
-      setViolations(data);
-    } catch (error) {
-      console.error('Ошибка загрузки:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Загрузка мест для выбора
-  const fetchSpots = async () => {
-    try {
-      const res = await fetch(`${API_URL}/spots`);
-      const data = await res.json();
-      setSpots(data);
-    } catch (error) {
-      console.error('Ошибка загрузки мест:', error);
-    }
-  };
-
-  useEffect(() => {
-    fetchViolations();
-    fetchSpots();
-    const interval = setInterval(fetchViolations, 10000);
-    return () => clearInterval(interval);
-  }, []);
-
-  // Создание нарушения
-  const handleCreateViolation = async () => {
-    if (!newViolation.spot_id || !newViolation.detected_plate) {
-      setMessage({ text: '❌ Заполните все поля', type: 'danger' });
-      return;
-    }
-
-    try {
-      const res = await fetch(`${API_URL}/guard/violations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(newViolation),
-      });
-
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.detail || 'Ошибка создания');
-      }
-
-      setMessage({ text: '✅ Нарушение успешно создано!', type: 'success' });
-      setShowModal(false);
-      setNewViolation({ spot_id: '', detected_plate: '', booked_plate: '' });
-      fetchViolations();
-    } catch (err: any) {
-      setMessage({ text: `❌ ${err.message}`, type: 'danger' });
-    } finally {
-      setTimeout(() => setMessage(null), 3000);
-    }
-  };
-
-  // Разрешение нарушения
-  const resolveViolation = async (id: number, action: string) => {
-    try {
-      const res = await fetch(
-        `${API_URL}/guard/violations/${id}/resolve?action=${action}`,
-        {
-          method: 'POST',
-          credentials: 'include',
-        }
-      );
-      if (res.ok) {
-        setMessage({
-          text: `✅ Нарушение ${action === 'confirm' ? 'подтверждено' : 'оштрафовано'}!`,
-          type: 'success',
-        });
-        fetchViolations();
-      }
-    } catch (error) {
-      setMessage({ text: '❌ Ошибка при обработке', type: 'danger' });
-    } finally {
-      setTimeout(() => setMessage(null), 3000);
-    }
-  };
-
-  const getStatusBadge = (resolved: boolean, action: string) => {
-    if (resolved) {
-      if (action === 'confirm') return <Badge bg="success">Подтверждено</Badge>;
-      if (action === 'fine') return <Badge bg="danger">Штраф</Badge>;
-      return <Badge bg="secondary">Разрешено</Badge>;
-    }
-    return <Badge bg="warning">На рассмотрении</Badge>;
-  };
-
   return (
-    <>
-      <Container className="py-4">
-        <div className="d-flex justify-content-between align-items-center mb-4">
-          <h1 className="mb-0">🛡️ Охранник - Нарушения</h1>
-          <Button variant="primary" onClick={() => setShowModal(true)}>
-            ➕ Создать нарушение
-          </Button>
-        </div>
-
-        {message && (
-          <Alert variant={message.type} className="mb-4">
-            {message.text}
-          </Alert>
-        )}
-
-        <Row>
-          <Col>
-            <Card className="shadow-sm">
-              <Card.Body>
-                <Card.Title>📋 Список нарушений</Card.Title>
-                {loading ? (
-                  <div className="text-center py-4">
-                    <div className="spinner-border text-success" role="status">
-                      <span className="visually-hidden">Загрузка...</span>
-                    </div>
-                  </div>
-                ) : violations.length === 0 ? (
-                  <div className="text-center py-4 text-muted">
-                    🎉 Нарушений нет. Хорошая работа!
-                  </div>
-                ) : (
-                  <Table responsive striped hover>
-                    <thead>
-                      <tr>
-                        <th>ID</th>
-                        <th>Место</th>
-                        <th>Распознанный номер</th>
-                        <th>Ожидаемый номер</th>
-                        <th>Время</th>
-                        <th>Статус</th>
-                        <th>Действия</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {violations.map((v: any) => (
-                        <tr key={v.id}>
-                          <td>{v.id}</td>
-                          <td>#{v.spot_id}</td>
-                          <td>
-                            <strong>{v.detected_plate}</strong>
-                          </td>
-                          <td>{v.booked_plate || '—'}</td>
-                          <td>
-                            {(() => {
-                              const date = new Date(v.timestamp);
-                              const moscowDate = new Date(
-                                date.getTime() + 3 * 60 * 60 * 1000
-                              );
-                              return moscowDate.toLocaleString('ru-RU');
-                            })()}
-                          </td>
-                          <td>{getStatusBadge(v.resolved, v.guard_action)}</td>
-                          <td>
-                            {!v.resolved && (
-                              <div className="d-flex gap-2">
-                                <Button
-                                  variant="success"
-                                  size="sm"
-                                  onClick={() =>
-                                    resolveViolation(v.id, 'confirm')
-                                  }
-                                >
-                                  ✅ Подтвердить
-                                </Button>
-                                <Button
-                                  variant="danger"
-                                  size="sm"
-                                  onClick={() => resolveViolation(v.id, 'fine')}
-                                >
-                                  💰 Штраф
-                                </Button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                )}
-              </Card.Body>
-            </Card>
-          </Col>
-        </Row>
-
-        {/* Модальное окно создания нарушения */}
-        <Modal show={showModal} onHide={() => setShowModal(false)}>
-          <Modal.Header closeButton>
-            <Modal.Title>➕ Создать нарушение</Modal.Title>
-          </Modal.Header>
-          <Modal.Body>
-            <Form>
-              <Form.Group className="mb-3">
-                <Form.Label>Парковочное место</Form.Label>
-                <Form.Select
-                  value={newViolation.spot_id}
-                  onChange={(e) =>
-                    setNewViolation({
-                      ...newViolation,
-                      spot_id: e.target.value,
-                    })
-                  }
-                >
-                  <option value="">Выберите место</option>
-                  {spots.map((spot: any) => (
-                    <option key={spot.id} value={spot.id}>
-                      Место #{spot.id} - {spot.status}
-                    </option>
-                  ))}
-                </Form.Select>
-              </Form.Group>
-
-              <Form.Group className="mb-3">
-                <Form.Label>Распознанный номер автомобиля</Form.Label>
-                <Form.Control
-                  type="text"
-                  placeholder="А123ВС77"
-                  value={newViolation.detected_plate}
-                  onChange={(e) =>
-                    setNewViolation({
-                      ...newViolation,
-                      detected_plate: e.target.value.toUpperCase(),
-                    })
-                  }
-                />
-                <Form.Text className="text-muted">
-                  Формат: буква, 3 цифры, 2 буквы, 2-3 цифры (А123ВС77)
-                </Form.Text>
-              </Form.Group>
-
-              <Form.Group className="mb-3">
-                <Form.Label>
-                  Ожидаемый номер (если было бронирование)
-                </Form.Label>
-                <Form.Control
-                  type="text"
-                  placeholder="Х999ХХ99 (оставьте пустым, если брони не было)"
-                  value={newViolation.booked_plate}
-                  onChange={(e) =>
-                    setNewViolation({
-                      ...newViolation,
-                      booked_plate: e.target.value.toUpperCase(),
-                    })
-                  }
-                />
-              </Form.Group>
-            </Form>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" onClick={() => setShowModal(false)}>
-              Отмена
-            </Button>
-            <Button variant="danger" onClick={handleCreateViolation}>
-              Создать нарушение
-            </Button>
-          </Modal.Footer>
-        </Modal>
-      </Container>
-    </>
+    <RoleGuard roles={['guard', 'admin', 'owner', 'system_admin']}>
+      <GuardContent />
+    </RoleGuard>
   );
 }
 
-// Добавим Badge (если не импортирован)
-import { Badge } from 'react-bootstrap';
+function GuardContent() {
+  const [violations, setViolations] = useState<Violation[] | null>(null);
+  const [spots, setSpots] = useState<Spot[]>([]);
+  const [onlyOpen, setOnlyOpen] = useState(true);
+  const [message, setMessage] = useState<Message>(null);
+  const [resolving, setResolving] = useState<Violation | null>(null);
+  const [formMode, setFormMode] = useState<'check' | 'create' | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setViolations(await api.get<Violation[]>(`/guard/violations${onlyOpen ? '?resolved=false' : ''}`));
+    } catch (e) {
+      setMessage({ type: 'danger', text: getErrorText(e) });
+    }
+  }, [onlyOpen]);
+
+  useEffect(() => {
+    load();
+    const timer = setInterval(load, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  useEffect(() => {
+    api.get<Spot[]>('/guard/spots').then(setSpots).catch(() => setSpots([]));
+  }, []);
+
+  const done = (msg: Message) => {
+    setResolving(null);
+    setFormMode(null);
+    setMessage(msg);
+    load();
+  };
+
+  return (
+    <Container className="py-4">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h1 className="h3 mb-0">Нарушения</h1>
+        <div className="d-flex gap-2">
+          <Button variant="primary" onClick={() => setFormMode('check')}>
+            🔍 Проверить автомобиль
+          </Button>
+          <Button variant="outline-danger" onClick={() => setFormMode('create')}>
+            + Нарушение
+          </Button>
+        </div>
+      </div>
+
+      {message && (
+        <Alert variant={message.type} dismissible onClose={() => setMessage(null)}>
+          {message.text}
+        </Alert>
+      )}
+
+      <ButtonGroup className="mb-3">
+        <Button variant={onlyOpen ? 'dark' : 'outline-dark'} onClick={() => setOnlyOpen(true)}>
+          На рассмотрении
+        </Button>
+        <Button variant={!onlyOpen ? 'dark' : 'outline-dark'} onClick={() => setOnlyOpen(false)}>
+          Все
+        </Button>
+      </ButtonGroup>
+
+      <Card className="shadow-sm border-0">
+        <Card.Body>
+          {!violations ? (
+            <Loading />
+          ) : violations.length === 0 ? (
+            <p className="text-muted mb-0">Нарушений нет ✅</p>
+          ) : (
+            <Table responsive hover className="align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>№</th>
+                  <th>Место</th>
+                  <th>На месте</th>
+                  <th>По брони</th>
+                  <th>Описание</th>
+                  <th>Время</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody>
+                {violations.map((v) => (
+                  <tr key={v.id}>
+                    <td>{v.id}</td>
+                    <td>{v.spot_number}</td>
+                    <td>
+                      <strong>{v.detected_plate ?? '—'}</strong>
+                    </td>
+                    <td>{v.booked_plate ?? '—'}</td>
+                    <td className="small" style={{ maxWidth: 320, whiteSpace: 'pre-line' }}>
+                      {v.description}
+                    </td>
+                    <td className="small text-nowrap">{v.timestamp ? formatDateTime(v.timestamp) : '—'}</td>
+                    <td>
+                      {v.resolved ? (
+                        <Badge bg="secondary">{VIOLATION_ACTIONS[v.guard_action ?? ''] ?? 'Обработано'}</Badge>
+                      ) : (
+                        <Button size="sm" variant="warning" onClick={() => setResolving(v)}>
+                          Обработать
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Card.Body>
+      </Card>
+
+      {resolving && (
+        <ResolveModal
+          violation={resolving}
+          onClose={() => setResolving(null)}
+          onDone={() => done({ type: 'success', text: `Нарушение №${resolving.id} обработано` })}
+        />
+      )}
+
+      {formMode && (
+        <SpotPlateModal mode={formMode} spots={spots} onClose={() => setFormMode(null)} onDone={done} />
+      )}
+    </Container>
+  );
+}
+
+// ============================================================
+// Обработка нарушения
+// ============================================================
+
+function ResolveModal({
+  violation,
+  onClose,
+  onDone,
+}: {
+  violation: Violation;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [action, setAction] = useState('warning');
+  const [comment, setComment] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.post(`/guard/violations/${violation.id}/resolve`, { action, comment: comment.trim() || null });
+      onDone();
+    } catch (err) {
+      setError(getErrorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal show onHide={onClose} centered>
+      <Form onSubmit={submit}>
+        <Modal.Header closeButton>
+          <Modal.Title className="h5">Нарушение №{violation.id}, место {violation.spot_number}</Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          <p className="small text-muted">{violation.description}</p>
+
+          {Object.entries(VIOLATION_ACTIONS).map(([key, label]) => (
+            <Form.Check
+              key={key}
+              type="radio"
+              id={`action-${key}`}
+              name="action"
+              label={label}
+              checked={action === key}
+              onChange={() => setAction(key)}
+            />
+          ))}
+
+          <Form.Control
+            as="textarea"
+            rows={2}
+            className="mt-3"
+            placeholder="Комментарий (необязательно)"
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+
+          {error && (
+            <Alert variant="danger" className="mt-3 mb-0">
+              {error}
+            </Alert>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose}>
+            Отмена
+          </Button>
+          <Button type="submit" variant="success" disabled={busy}>
+            Сохранить
+          </Button>
+        </Modal.Footer>
+      </Form>
+    </Modal>
+  );
+}
+
+// ============================================================
+// Проверка автомобиля / ручное нарушение
+// ============================================================
+
+function SpotPlateModal({
+  mode,
+  spots,
+  onClose,
+  onDone,
+}: {
+  mode: 'check' | 'create';
+  spots: Spot[];
+  onClose: () => void;
+  onDone: (message: Message) => void;
+}) {
+  const [spotId, setSpotId] = useState('');
+  const [plate, setPlate] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+
+    try {
+      if (mode === 'check') {
+        const result = await api.post<CheckResult>(`/guard/spots/${spotId}/check`, { detected_plate: plate });
+        onDone({ type: result.result === 'match' ? 'success' : 'warning', text: result.message });
+      } else {
+        const v = await api.post<Violation>('/guard/violations', {
+          spot_id: Number(spotId),
+          detected_plate: plate,
+          description: description.trim() || null,
+        });
+        onDone({ type: 'warning', text: `Зафиксировано нарушение №${v.id}` });
+      }
+    } catch (err) {
+      setError(getErrorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal show onHide={onClose} centered>
+      <Form onSubmit={submit}>
+        <Modal.Header closeButton>
+          <Modal.Title className="h5">
+            {mode === 'check' ? 'Проверка автомобиля на месте' : 'Новое нарушение'}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body>
+          {mode === 'check' && (
+            <p className="small text-muted">
+              Номер совпадёт с бронью — въезд подтвердится. Не совпадёт — будет создано нарушение.
+            </p>
+          )}
+
+          <Form.Group className="mb-3">
+            <Form.Label>Парковочное место</Form.Label>
+            <Form.Select value={spotId} onChange={(e) => setSpotId(e.target.value)} required>
+              <option value="">Выберите место</option>
+              {spots.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.spot_number} — {SPOT_STATUS[s.status].label}
+                </option>
+              ))}
+            </Form.Select>
+          </Form.Group>
+
+          <Form.Group className="mb-3">
+            <Form.Label>Номер автомобиля на месте</Form.Label>
+            <Form.Control
+              placeholder="А123ВС44"
+              value={plate}
+              onChange={(e) => setPlate(e.target.value.toUpperCase())}
+              required
+            />
+          </Form.Group>
+
+          {mode === 'create' && (
+            <Form.Control
+              as="textarea"
+              rows={2}
+              placeholder="Описание (необязательно)"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          )}
+
+          {error && (
+            <Alert variant="danger" className="mt-3 mb-0">
+              {error}
+            </Alert>
+          )}
+        </Modal.Body>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={onClose}>
+            Отмена
+          </Button>
+          <Button type="submit" variant={mode === 'check' ? 'primary' : 'danger'} disabled={busy}>
+            {mode === 'check' ? 'Проверить' : 'Зафиксировать'}
+          </Button>
+        </Modal.Footer>
+      </Form>
+    </Modal>
+  );
+}
