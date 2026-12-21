@@ -358,6 +358,8 @@ class ViolationResponse(BaseModel):
 class VehicleCheck(BaseModel):
     """Номер автомобиля, который сотрудник видит на месте."""
     detected_plate: str
+    # Задача распознавания — её фото прикрепляется к нарушению
+    recognition_id: Optional[int] = None
 
     @field_validator("detected_plate")
     @classmethod
@@ -368,11 +370,13 @@ class VehicleCheck(BaseModel):
         return plate
 
 
+
 class VehicleCheckResponse(BaseModel):
     result: str                      # match — всё в порядке, violation — нарушение
     message: str
     booking: Optional[BookingResponse] = None
     violation: Optional[ViolationResponse] = None
+    
 
 
 # ============================================================
@@ -479,3 +483,20 @@ class CityStats(BaseModel):
     bookings: int
     active_bookings: int
     violations: int
+
+
+# ============================================================
+# Распознавание номеров
+# ============================================================
+
+class RecognitionResponse(BaseModel):
+    id: int
+    spot_id: int
+    status: str
+    plate: Optional[str]
+    confidence: Optional[float]
+    raw_text: Optional[str]
+    error: Optional[str]
+    photo_url: str
+    created_at: Optional[datetime]
+    completed_at: Optional[datetime]

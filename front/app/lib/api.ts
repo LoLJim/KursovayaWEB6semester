@@ -29,14 +29,16 @@ function errorMessage(data: any, status: number): string {
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   let response: Response;
+  // FormData (файлы) отправляем как есть — браузер сам выставит заголовок
+  const isForm = body instanceof FormData;
 
   try {
     response = await fetch(`/api${url}`, {
       method,
       credentials: 'include',
       cache: 'no-store',
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      headers: body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : undefined,
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
     });
   } catch {
     throw new ApiError(0, 'Нет связи с сервером');
@@ -69,7 +71,9 @@ export const api = {
   post: <T>(url: string, body?: unknown) => request<T>('POST', url, body ?? {}),
   put: <T>(url: string, body?: unknown) => request<T>('PUT', url, body ?? {}),
   del: <T>(url: string) => request<T>('DELETE', url),
+  upload: <T>(url: string, form: FormData) => request<T>('POST', url, form),
 };
+
 
 export function getErrorText(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Неизвестная ошибка';

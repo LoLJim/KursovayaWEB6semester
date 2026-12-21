@@ -240,6 +240,27 @@ CREATE TABLE violations (
     timestamp TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE recognition_tasks (
+    id SERIAL PRIMARY KEY,
+
+    spot_id INTEGER NOT NULL REFERENCES parking_spots(id),
+    created_by INTEGER NOT NULL REFERENCES users(id),
+
+    photo_path VARCHAR(500) NOT NULL,
+
+    -- pending — в очереди, done — распознано, failed — ошибка
+    status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'done', 'failed')),
+
+    plate VARCHAR(20),
+    confidence NUMERIC(4, 3),
+    raw_text TEXT,
+    error TEXT,
+
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMPTZ
+);
+
 
 -- ============================================================
 -- 9. ТЕСТОВЫЕ ПОЛЬЗОВАТЕЛИ

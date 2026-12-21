@@ -11,16 +11,17 @@ from sqlalchemy.orm import Session
 from app.auth import router as auth_router
 from app.booking_service import booking_worker
 from app.database import get_db
-from app.routers import admin, bookings, parkings, stats, system_admin, violations
+from app.messaging import start_result_consumer
+from app.routers import admin, bookings, parkings, recognition, stats, system_admin, violations
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Запуск фоновой обработки броней вместе с приложением
+    # Фоновая обработка броней и приём результатов распознавания
     task = asyncio.create_task(booking_worker())
+    start_result_consumer()
     yield
-    # Остановка при завершении приложения
     task.cancel()
 
 
@@ -45,6 +46,7 @@ app.include_router(system_admin.router, prefix="/api")
 app.include_router(bookings.router, prefix="/api")
 app.include_router(violations.router, prefix="/api")
 app.include_router(stats.router, prefix="/api")
+app.include_router(recognition.router, prefix="/api")
 
 
 @app.get("/api/health", tags=["Служебные"])

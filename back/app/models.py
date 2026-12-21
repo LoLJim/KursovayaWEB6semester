@@ -178,3 +178,20 @@ class Violation(Base):
     guard_action = Column(String(100))
     resolved = Column(Boolean, nullable=False, default=False)
     timestamp = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class RecognitionTask(Base):
+    """Задача распознавания номера по фото (ЛР № 5)."""
+    __tablename__ = "recognition_tasks"
+
+    id = Column(Integer, primary_key=True)
+    spot_id = Column(Integer, ForeignKey("parking_spots.id"), nullable=False)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    photo_path = Column(String(500), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")   # pending / done / failed
+    plate = Column(String(20))
+    confidence = Column(Numeric(4, 3))
+    raw_text = Column(Text)
+    error = Column(Text)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    completed_at = Column(DateTime(timezone=True))

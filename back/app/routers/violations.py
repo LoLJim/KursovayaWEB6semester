@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_driver, require_roles
 from app.booking_service import EARLY_ENTRY, now_utc, refresh_spot_status
 from app.database import get_db
-from app.models import Booking, BookingStatus, ParkingSpot, SpotStatus, User, UserRole, Violation
+from app.models import Booking, BookingStatus, ParkingSpot, RecognitionTask, SpotStatus, User, UserRole, Violation
 from app.routers.admin import check_parking_access, get_managed_parking_ids, has_active_bookings
 from app.routers.bookings import to_response as booking_response
 from app.schemas import (
@@ -99,6 +99,7 @@ def create_violation(
     detected: str,
     booked: Optional[str],
     description: Optional[str] = None,
+    photo_url: Optional[str] = None,
 ) -> Violation:
     violation = Violation(
         spot_id=spot.id,
@@ -106,6 +107,7 @@ def create_violation(
         detected_plate=detected,
         booked_plate=booked,
         description=description or make_description(spot, detected, booked),
+        photo_url=photo_url,
         resolved=False,
     )
     db.add(violation)
@@ -272,7 +274,16 @@ def check_vehicle(
         return VehicleCheckResponse(result="match", message=message, booking=booking_response(booking))
 
     booked_plate = booking.vehicle_number if booking else None
-    violation = create_violation(db, spot, user, data.detected_plate, booked_plate)
+
+    # Фото из распознавания прикрепляется к нарушению
+    photo = None
+    if data.recognition_id is not None:
+        task = db.get(RecognitionTask, data.recognition_id)
+        if task is None or task.spot_id != spot.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Фото сделано для другого места")
+        photo = f"/api/guard/recognitions/{task.id}/photo"
+
+    violation = create_violation(db, spot, user, data.detected_plate, booked_plate, photo_url=photo)
 
     return VehicleCheckResponse(
         result="violation",

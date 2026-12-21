@@ -5,7 +5,8 @@ import Loading from '../components/Loading';
 import RoleGuard from '../components/RoleGuard';
 import { api, getErrorText } from '../lib/api';
 import { SPOT_STATUS, VIOLATION_ACTIONS, formatDateTime } from '../lib/format';
-import type { CheckResult, Spot, Violation } from '../lib/types';
+import type { CheckResult, RecognitionTask, Spot, Violation } from '../lib/types';
+
 
 const REFRESH_MS = 15000;
 
@@ -111,6 +112,13 @@ function GuardContent() {
                     <td>{v.booked_plate ?? '—'}</td>
                     <td className="small" style={{ maxWidth: 320, whiteSpace: 'pre-line' }}>
                       {v.description}
+                      {v.photo_url && (
+                        <div>
+                          <a href={v.photo_url} target="_blank" rel="noreferrer">
+                            📷 Фото
+                          </a>
+                        </div>
+                      )}
                     </td>
                     <td className="small text-nowrap">{v.timestamp ? formatDateTime(v.timestamp) : '—'}</td>
                     <td>
@@ -230,6 +238,13 @@ function ResolveModal({
 // Проверка автомобиля / ручное нарушение
 // ============================================================
 
+// ============================================================
+// Проверка автомобиля / ручное нарушение
+// ============================================================
+
+const POLL_MS = 1500;
+const POLL_ATTEMPTS = 60;
+
 function SpotPlateModal({
   mode,
   spots,
@@ -247,6 +262,54 @@ function SpotPlateModal({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // Распознавание номера по фото
+  const [recognitionId, setRecognitionId] = useState<number | null>(null);
+  const [recognizing, setRecognizing] = useState(false);
+  const [recInfo, setRecInfo] = useState('');
+
+  const recognize = async (file: File) => {
+    if (!spotId) {
+      setError('Сначала выберите место');
+      return;
+    }
+
+    setError('');
+    setRecognitionId(null);
+    setRecognizing(true);
+    setRecInfo('Фото отправлено на распознавание...');
+
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      let task = await api.upload<RecognitionTask>(`/guard/spots/${spotId}/recognize`, form);
+      setRecognitionId(task.id);
+
+      // Ждём результат из очереди
+      for (let i = 0; i < POLL_ATTEMPTS && task.status === 'pending'; i++) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        task = await api.get<RecognitionTask>(`/guard/recognitions/${task.id}`);
+      }
+
+      if (task.status === 'done' && task.plate) {
+        setPlate(task.plate);
+        setRecInfo(
+          `Распознан номер ${task.plate} (уверенность ${Math.round((task.confidence ?? 0) * 100)}%). Проверьте и при необходимости исправьте`
+        );
+      } else if (task.status === 'done') {
+        setRecInfo(`Номер не найден${task.raw_text ? ` (распознано: «${task.raw_text}»)` : ''}. Введите вручную`);
+      } else if (task.status === 'failed') {
+        setRecInfo(`Ошибка распознавания: ${task.error ?? 'неизвестная'}. Введите номер вручную`);
+      } else {
+        setRecInfo('Сервис распознавания не ответил. Введите номер вручную');
+      }
+    } catch (err) {
+      setRecInfo('');
+      setError(getErrorText(err));
+    } finally {
+      setRecognizing(false);
+    }
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -254,7 +317,10 @@ function SpotPlateModal({
 
     try {
       if (mode === 'check') {
-        const result = await api.post<CheckResult>(`/guard/spots/${spotId}/check`, { detected_plate: plate });
+        const result = await api.post<CheckResult>(`/guard/spots/${spotId}/check`, {
+          detected_plate: plate,
+          recognition_id: recognitionId,
+        });
         onDone({ type: result.result === 'match' ? 'success' : 'warning', text: result.message });
       } else {
         const v = await api.post<Violation>('/guard/violations', {
@@ -288,7 +354,16 @@ function SpotPlateModal({
 
           <Form.Group className="mb-3">
             <Form.Label>Парковочное место</Form.Label>
-            <Form.Select value={spotId} onChange={(e) => setSpotId(e.target.value)} required>
+            <Form.Select
+              value={spotId}
+              onChange={(e) => {
+                setSpotId(e.target.value);
+                // Фото относится к конкретному месту
+                setRecognitionId(null);
+                setRecInfo('');
+              }}
+              required
+            >
               <option value="">Выберите место</option>
               {spots.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -297,6 +372,27 @@ function SpotPlateModal({
               ))}
             </Form.Select>
           </Form.Group>
+
+          {mode === 'check' && (
+            <Form.Group className="mb-3">
+              <Form.Label>Фото автомобиля</Form.Label>
+              <Form.Control
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                // На телефоне откроется камера
+                capture="environment"
+                disabled={recognizing || !spotId}
+                onChange={(e) => {
+                  const file = (e.target as HTMLInputElement).files?.[0];
+                  if (file) recognize(file);
+                }}
+              />
+              <Form.Text>
+                {recognizing ? '⏳ ' : ''}
+                {recInfo || 'Номер будет распознан автоматически. Лучше снимать номер крупным планом'}
+              </Form.Text>
+            </Form.Group>
+          )}
 
           <Form.Group className="mb-3">
             <Form.Label>Номер автомобиля на месте</Form.Label>
@@ -328,7 +424,7 @@ function SpotPlateModal({
           <Button variant="secondary" onClick={onClose}>
             Отмена
           </Button>
-          <Button type="submit" variant={mode === 'check' ? 'primary' : 'danger'} disabled={busy}>
+          <Button type="submit" variant={mode === 'check' ? 'primary' : 'danger'} disabled={busy || recognizing}>
             {mode === 'check' ? 'Проверить' : 'Зафиксировать'}
           </Button>
         </Modal.Footer>

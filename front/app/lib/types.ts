@@ -192,3 +192,16 @@ export interface CityStats {
   active_bookings: number;
   violations: number;
 }
+
+export interface RecognitionTask {
+  id: number;
+  spot_id: number;
+  status: 'pending' | 'done' | 'failed';
+  plate: string | null;
+  confidence: number | null;
+  raw_text: string | null;
+  error: string | null;
+  photo_url: string;
+  created_at: string | null;
+  completed_at: string | null;
+}

@@ -33,6 +33,29 @@ services:
       retries: 20
 
   # ==========================================================
+  # Брокер сообщений RabbitMQ (ЛР № 5)
+  # ==========================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: smart-parking-mvp-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      # Веб-панель управления, только с этого компьютера
+      - "127.0.0.1:15672:15672"
+    volumes:
+      # Очереди и сообщения сохраняются на диске
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  # ==========================================================
   # Backend FastAPI
   # ==========================================================
   backend:
@@ -45,13 +68,36 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES}
       CORS_ORIGINS: http://localhost:${FRONTEND_PORT}
       COOKIE_SECURE: "false"
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      UPLOAD_DIR: /app/uploads
     ports:
       - "127.0.0.1:${BACKEND_PORT}:8000"
     volumes:
       - ./back:/app
+      # Фото хранятся в отдельном томе, а не в папке с кодом
+      - uploads:/app/uploads
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     depends_on:
       db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ==========================================================
+  # ML-сервис распознавания номеров (ЛР № 5)
+  # ==========================================================
+  ml-service:
+    build: ./ml-service
+    container_name: smart-parking-mvp-ml
+    restart: unless-stopped
+    environment:
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      MODEL_DIR: /models
+    volumes:
+      # Модели EasyOCR скачиваются один раз
+      - ml_models:/models
+    depends_on:
+      rabbitmq:
         condition: service_healthy
 
   # ==========================================================
@@ -66,7 +112,8 @@ services:
       # Прокси /api -> backend внутри Docker-сети
       BACKEND_URL: http://backend:8000
       NEXT_PUBLIC_YANDEX_MAPS_KEY: ${YANDEX_MAPS_KEY}
-      # Отслеживание изменений файлов при монтировании папки в Windows
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Отслеживание изменений файлов при монтировании папки
       WATCHPACK_POLLING: "true"
     ports:
       - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT}:3000"
@@ -80,3 +127,9 @@ services:
 volumes:
   postgres_mvp_data:
     name: smart-parking-mvp-postgres-data
+  rabbitmq_data:
+    name: smart-parking-mvp-rabbitmq-data
+  ml_models:
+    name: smart-parking-mvp-ml-models
+  uploads:
+    name: smart-parking-mvp-uploads
