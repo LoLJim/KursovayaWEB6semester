@@ -1,3 +1,10 @@
+"""
+Нарушения и подтверждение автомобиля на месте (ЛР № 2, № 4).
+
+Водитель сообщает о нарушении.
+Сотрудник парковки проверяет автомобиль, фиксирует и обрабатывает нарушения.
+"""
+
 from datetime import datetime
 from typing import Optional
 
@@ -7,10 +14,20 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_driver, require_roles
 from app.booking_service import EARLY_ENTRY, now_utc, refresh_spot_status
 from app.database import get_db
-from app.models import Booking, BookingStatus, ParkingSpot, RecognitionTask, SpotStatus, User, UserRole, Violation
+from app.models import (
+    Booking,
+    BookingStatus,
+    ParkingSpot,
+    RecognitionTask,
+    SpotStatus,
+    User,
+    UserRole,
+    Violation,
+)
 from app.routers.admin import check_parking_access, get_managed_parking_ids, has_active_bookings
 from app.routers.bookings import to_response as booking_response
 from app.schemas import (
+    SpotResponse,
     VehicleCheck,
     VehicleCheckResponse,
     ViolationAction,
@@ -116,6 +133,18 @@ def create_violation(
     return violation
 
 
+def recognition_photo(db: Session, recognition_id: Optional[int], spot: ParkingSpot) -> Optional[str]:
+    """Адрес фото из задачи распознавания (ЛР № 5). Фото должно относиться к этому месту."""
+    if recognition_id is None:
+        return None
+
+    task = db.get(RecognitionTask, recognition_id)
+    if task is None or task.spot_id != spot.id:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Фото сделано для другого места")
+
+    return f"/api/guard/recognitions/{task.id}/photo"
+
+
 # ============================================================
 # Водитель
 # ============================================================
@@ -189,6 +218,24 @@ def my_reports(
 # Сотрудники парковки
 # ============================================================
 
+@router.get("/guard/spots", response_model=list[SpotResponse])
+def guard_spots(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_staff),
+):
+    """
+    Места парковок сотрудника — для выбора в формах проверки и нарушения.
+    Охранник не имеет доступа к /admin/spots (не редактирует места).
+    """
+    query = db.query(ParkingSpot)
+
+    allowed = get_managed_parking_ids(user, db)
+    if allowed is not None:
+        query = query.filter(ParkingSpot.parking_id.in_(allowed))
+
+    return query.order_by(ParkingSpot.parking_id, ParkingSpot.spot_number).all()
+
+
 @router.get("/guard/violations", response_model=list[ViolationResponse])
 def list_violations(
     resolved: Optional[bool] = None,
@@ -252,11 +299,14 @@ def check_vehicle(
     """
     Проверка автомобиля на месте (ЛР № 4, «Подтверждение парковочного места»).
     Номер совпал с бронью — въезд подтверждается.
-    Не совпал или брони нет — создаётся нарушение.
+    Не совпал или брони нет — создаётся нарушение (с фото, если оно было распознано).
     """
     now = now_utc()
     spot = get_spot_or_404(spot_id, db, lock=True)
     check_parking_access(user, spot.parking_id, db)
+
+    # Проверяем фото заранее: ошибка не должна оставить частично выполненную проверку
+    photo = recognition_photo(db, data.recognition_id, spot)
 
     booking = current_booking(db, spot.id, now)
 
@@ -274,15 +324,6 @@ def check_vehicle(
         return VehicleCheckResponse(result="match", message=message, booking=booking_response(booking))
 
     booked_plate = booking.vehicle_number if booking else None
-
-    # Фото из распознавания прикрепляется к нарушению
-    photo = None
-    if data.recognition_id is not None:
-        task = db.get(RecognitionTask, data.recognition_id)
-        if task is None or task.spot_id != spot.id:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Фото сделано для другого места")
-        photo = f"/api/guard/recognitions/{task.id}/photo"
-
     violation = create_violation(db, spot, user, data.detected_plate, booked_plate, photo_url=photo)
 
     return VehicleCheckResponse(
