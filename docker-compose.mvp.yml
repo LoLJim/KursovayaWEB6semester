@@ -87,18 +87,27 @@ services:
   # ML-сервис распознавания номеров (ЛР № 5)
   # ==========================================================
   ml-service:
-    build: ./ml-service
+    build:
+      context: ./ml-service
+      args:
+        # tesseract — любой процессор, easyocr — нужен AVX
+        OCR_ENGINE: ${OCR_ENGINE:-tesseract}
     container_name: smart-parking-mvp-ml
     restart: unless-stopped
     environment:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
       MODEL_DIR: /models
+      # Tesseract быстрее в один поток на изображение
+      OMP_THREAD_LIMIT: "1"
+      TORCH_THREADS: "2"
+    mem_limit: 3g
     volumes:
-      # Модели EasyOCR скачиваются один раз
+      # Модели EasyOCR (для Tesseract модель уже внутри образа)
       - ml_models:/models
     depends_on:
       rabbitmq:
         condition: service_healthy
+
 
   # ==========================================================
   # Frontend Next.js
