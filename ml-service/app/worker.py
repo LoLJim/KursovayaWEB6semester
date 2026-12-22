@@ -89,41 +89,96 @@ def load_image(image_bytes: bytes) -> np.ndarray:
 # Движок Tesseract
 # ============================================================
 
-def plate_regions(gray: np.ndarray, limit: int = 5) -> list[np.ndarray]:
-    """Прямоугольные области с пропорциями номерного знака (примерно 4.5 : 1)."""
+# ============================================================
+# Движок Tesseract
+# ============================================================
+
+# На номерах только буквы, совпадающие по виду с латиницей
+PLATE_LATIN = "ABEKMHOPCTYX0123456789"
+
+# Сохранение найденных областей для отладки (пусто — выключено)
+DEBUG_DIR = os.getenv("DEBUG_DIR", "")
+
+
+def regions_by_contours(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """Прямоугольные рамки с пропорциями номерного знака."""
     edges = cv2.Canny(cv2.bilateralFilter(gray, 11, 17, 17), 30, 200)
     contours, _ = cv2.findContours(edges, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+    return [cv2.boundingRect(c) for c in sorted(contours, key=cv2.contourArea, reverse=True)[:60]]
 
-    regions = []
-    image_area = gray.shape[0] * gray.shape[1]
 
-    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:50]:
-        x, y, w, h = cv2.boundingRect(contour)
-        if h == 0 or w * h < image_area * 0.002:
+def regions_by_text(gray: np.ndarray) -> list[tuple[int, int, int, int]]:
+    """
+    Горизонтальные полосы тёмных символов на светлом фоне —
+    так выглядит номер, даже если рамка не видна.
+    """
+    rect_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (13, 5))
+    blackhat = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, rect_kernel)
+
+    grad = cv2.Sobel(blackhat, cv2.CV_32F, 1, 0, ksize=-1)
+    grad = np.absolute(grad)
+    grad = cv2.normalize(grad, None, 0, 255, cv2.NORM_MINMAX).astype("uint8")
+
+    grad = cv2.GaussianBlur(grad, (5, 5), 0)
+    grad = cv2.morphologyEx(grad, cv2.MORPH_CLOSE, rect_kernel)
+    _, thresh = cv2.threshold(grad, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    thresh = cv2.dilate(cv2.erode(thresh, None, iterations=2), None, iterations=2)
+
+    contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    return [cv2.boundingRect(c) for c in sorted(contours, key=cv2.contourArea, reverse=True)[:20]]
+
+
+def plate_regions(gray: np.ndarray, limit: int = 8) -> list[np.ndarray]:
+    """Области-кандидаты на номер, без повторов."""
+    height, width = gray.shape
+    image_area = height * width
+    regions, boxes = [], []
+
+    for x, y, w, h in regions_by_text(gray) + regions_by_contours(gray):
+        if h < 10 or w * h < image_area * 0.001:
             continue
-        if 2.5 <= w / h <= 6.5:
-            regions.append(gray[y:y + h, x:x + w])
+        # Номер целиком ~4.6:1, основная часть без региона ~3.5:1
+        if not 2.0 <= w / h <= 7.0:
+            continue
+        # Та же область уже найдена другим способом
+        if any(abs(x - bx) < w * 0.3 and abs(y - by) < h * 0.5 for bx, by, _, _ in boxes):
+            continue
+
+        # Небольшой запас по краям: символы не должны касаться границы
+        pad_x, pad_y = int(w * 0.05), int(h * 0.15)
+        x0, y0 = max(x - pad_x, 0), max(y - pad_y, 0)
+        x1, y1 = min(x + w + pad_x, width), min(y + h + pad_y, height)
+
+        boxes.append((x, y, w, h))
+        regions.append(gray[y0:y1, x0:x1])
         if len(regions) >= limit:
             break
 
     return regions
 
 
-def prepare_for_ocr(gray: np.ndarray) -> np.ndarray:
-    """Увеличение мелкого текста и перевод в чёрно-белое."""
-    if gray.shape[0] < 60:
-        scale = 60 / gray.shape[0]
-        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
-    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    return binary
+def ocr_variants(gray: np.ndarray) -> list[np.ndarray]:
+    """Варианты подготовки области: Tesseract лучше читает крупный текст с полями."""
+    scale = 100 / gray.shape[0]
+    gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+    gray = cv2.GaussianBlur(gray, (3, 3), 0)
+
+    _, otsu = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    adaptive = cv2.adaptiveThreshold(
+        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 10
+    )
+
+    variants = [otsu, adaptive, gray]
+    # Белая рамка вокруг текста
+    return [cv2.copyMakeBorder(v, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255) for v in variants]
 
 
 def tesseract_read(image: np.ndarray, psm: int) -> tuple[str, float]:
     import pytesseract
 
-    config = f"--psm {psm} -c tessedit_char_whitelist={ALLOWLIST}"
+    config = f"--oem 1 --psm {psm} -c tessedit_char_whitelist={PLATE_LATIN}"
     data = pytesseract.image_to_data(
-        image, lang="rus+eng", config=config, output_type=pytesseract.Output.DICT
+        image, lang="eng", config=config, output_type=pytesseract.Output.DICT
     )
 
     words = [
@@ -138,23 +193,42 @@ def tesseract_read(image: np.ndarray, psm: int) -> tuple[str, float]:
     return text, confidence
 
 
-def recognize_tesseract(image_bytes: bytes) -> tuple[str | None, float, str]:
+def save_debug(task_name: str, index: int, image: np.ndarray, text: str) -> None:
+    if not DEBUG_DIR:
+        return
+    os.makedirs(DEBUG_DIR, exist_ok=True)
+    cv2.imwrite(os.path.join(DEBUG_DIR, f"{task_name}_{index:02d}.png"), image)
+    with open(os.path.join(DEBUG_DIR, f"{task_name}.txt"), "a", encoding="utf-8") as f:
+        f.write(f"{index:02d}: {text}\n")
+
+
+def recognize_tesseract(image_bytes: bytes, task_name: str = "task") -> tuple[str | None, float, str]:
     gray = cv2.cvtColor(load_image(image_bytes), cv2.COLOR_BGR2GRAY)
-    seen = []
+    seen: list[str] = []
+    index = 0
 
-    # Сначала найденные области-кандидаты (одна строка), затем всё фото
-    attempts = [(prepare_for_ocr(region), 7) for region in plate_regions(gray)]
-    attempts.append((gray, 11))
+    # 1. Области-кандидаты: одна строка текста (psm 7)
+    for region in plate_regions(gray):
+        for variant in ocr_variants(region):
+            text, confidence = tesseract_read(variant, 7)
+            save_debug(task_name, index, variant, text)
+            index += 1
 
-    for image, psm in attempts:
-        text, confidence = tesseract_read(image, psm)
-        if text:
-            seen.append(text)
-        plate = find_plate(text)
-        if plate:
-            return plate, round(confidence, 3), " ".join(seen)
+            if text and text not in seen:
+                seen.append(text)
+            plate = find_plate(text)
+            if plate:
+                return plate, round(confidence, 3), " ".join(seen)
 
-    return None, 0.0, " ".join(seen)
+    # 2. Всё фото: разрозненный текст (psm 11)
+    text, confidence = tesseract_read(gray, 11)
+    save_debug(task_name, index, gray, text)
+    if text:
+        seen.append(text)
+    plate = find_plate(text)
+
+    return plate, round(confidence, 3) if plate else 0.0, " ".join(seen)
+
 
 
 # ============================================================
@@ -193,10 +267,10 @@ def recognize_easyocr(image_bytes: bytes) -> tuple[str | None, float, str]:
     return plate, confidence, raw_text
 
 
-def recognize(image_bytes: bytes) -> tuple[str | None, float, str]:
+def recognize(image_bytes: bytes, task_name: str = "task") -> tuple[str | None, float, str]:
     if OCR_ENGINE == "easyocr":
         return recognize_easyocr(image_bytes)
-    return recognize_tesseract(image_bytes)
+    return recognize_tesseract(image_bytes, task_name)
 
 
 # ============================================================
@@ -234,7 +308,7 @@ def handle(channel, method, properties, body: bytes) -> None:
     started = time.monotonic()
 
     try:
-        plate, confidence, raw_text = recognize(body)
+        plate, confidence, raw_text = recognize(body, f"task{task_id}")
         result = {
             "task_id": task_id,
             "status": "done",
